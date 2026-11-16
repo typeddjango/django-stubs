@@ -102,7 +102,7 @@
         User.objects.filter(age__in=None)  # E: Incompatible type for lookup 'age__in': (got "None", expected "Iterable[str | int]")  [misc]
         User.objects.filter(age__in="abc")  # Doesn't error because `Iterable[str]` is valid so `str` is valid.
         User.objects.filter(age__in=(User(),))  # E: Incompatible type for lookup 'age__in': (got "tuple[User]", expected "Iterable[str | int]")  [misc]
-        User.objects.filter(age__in=[User()])  # Doesn't error because mypy sees the provided type as `list[Any]`.
+        User.objects.filter(age__in=[User()])  # E: Incompatible type for lookup 'age__in': (got "list[User]", expected "Iterable[str | int]")  [misc]
         users: list[User] = [User()]
         User.objects.filter(age__in=users)  # E: Incompatible type for lookup 'age__in': (got "list[User]", expected "Iterable[str | int]")  [misc]
     installed_apps:
@@ -474,8 +474,8 @@
         from myapp.models import Author, Book
         authors = Author.objects.all()
         Book.objects.filter(author__in=authors, pages=1)
-        Book.objects.filter(author__in=authors, pages=[1])  # E: Incompatible type for lookup 'pages': (got "list[Any]", expected "str | int")  [misc]
-        Book.objects.exclude(author__in=Author.objects, pages=[1])  # E: Incompatible type for lookup 'pages': (got "list[Any]", expected "str | int")  [misc]
+        Book.objects.filter(author__in=authors, pages=[1])  # E: Incompatible type for lookup 'pages': (got "list[int]", expected "str | int")  [misc]
+        Book.objects.exclude(author__in=Author.objects, pages=[1])  # E: Incompatible type for lookup 'pages': (got "list[int]", expected "str | int")  [misc]
         Book.objects.filter(author__in=authors, nope=1)  # E: Cannot resolve keyword 'nope' into field. Choices are: author, author_id, id, pages  [misc]
         Book.objects.get_or_create(author__in=authors, defaults={"pages": [1]})  # E: Incompatible type for "pages" of "Book" (got "list[int]", expected "float | int | str | Combinable")  [misc]
     installed_apps:
