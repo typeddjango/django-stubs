@@ -59,7 +59,9 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
 
     from django.db.models.base import Model
+    from django.db.models.fields import Field
     from mypy.checker import TypeChecker
+    from mypy.nodes import Context
     from mypy.plugin import FunctionContext, MethodContext
 
     from mypy_django_plugin.lib.helpers import DjangoModel
@@ -90,7 +92,17 @@ def get_field_type_from_lookup(
 
     api = helpers.get_typechecker_api(ctx)
     model_info = helpers.lookup_class_typeinfo(api, model_cls)
-    return helpers.get_field_get_type(api, ctx.context, model_info, lookup_field.attname)
+    return _get_column_type(api, ctx.context, model_info, lookup_field)
+
+
+def _get_column_type(api: TypeChecker, context: Context, model_info: TypeInfo | None, field: Field) -> MypyType:
+    # `values()` returns the field's `_GT`, which attribute access can wrap, like `FileField` in a `FieldFile`.
+    field_sym = model_info.get(field.attname) if model_info is not None else None
+    if field_sym is not None and isinstance(field_sym.node, Var):
+        field_type = get_proper_type(field_sym.node.type)
+        if isinstance(field_type, Instance) and (type_args := helpers.get_field_type_args(field_type)) is not None:
+            return type_args.get
+    return helpers.get_field_get_type(api, context, model_info, field.attname)
 
 
 def get_values_list_row_type(
@@ -117,8 +129,7 @@ def get_values_list_row_type(
         if named:
             column_types: dict[str, MypyType] = {}
             for field in django_context.get_model_fields(model_cls):
-                column_type = helpers.get_field_get_type(typechecker_api, ctx.context, model_info, field.attname)
-                column_types[field.attname] = column_type
+                column_types[field.attname] = _get_column_type(typechecker_api, ctx.context, model_info, field)
             column_types.update(annotation_types)
             return helpers.make_oneoff_named_tuple(typechecker_api, "Row", column_types)
         # flat=False, named=False, all fields
