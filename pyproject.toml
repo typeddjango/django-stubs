@@ -69,7 +69,7 @@ pyrefly = [
   "types-psycopg2",
 ]
 ty = [
-  "ty==0.0.111",
+  "ty==0.0.112",
   "psycopg2-binary",
   "types-psycopg2",
 ]
