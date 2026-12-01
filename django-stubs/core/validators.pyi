@@ -12,7 +12,7 @@ EMPTY_VALUES: Any
 
 _Regex: TypeAlias = str | Pattern[str]
 
-_ValidatorCallable: TypeAlias = Callable[[Any], None]  # ruff: ignore[unused-private-type-alias]
+_ValidatorCallable: TypeAlias = Callable[[Any], None]
 
 class RegexValidator(_Deconstructible):
     regex: _Regex  # Pattern[str] on instance, but may be str on class definition
@@ -96,10 +96,9 @@ def validate_ipv4_address(value: str) -> None: ...
 def validate_ipv6_address(value: str) -> None: ...
 def validate_ipv46_address(value: str) -> None: ...
 
-_IPValidator: TypeAlias = tuple[list[Callable[[Any], None]], str]
-ip_address_validator_map: dict[str, _IPValidator]
+ip_address_validator_map: dict[str, list[_ValidatorCallable]]
 
-def ip_address_validators(protocol: str, unpack_ipv4: bool) -> _IPValidator: ...
+def ip_address_validators(protocol: str, unpack_ipv4: bool) -> list[_ValidatorCallable]: ...
 def int_list_validator(
     sep: str = ",", message: _StrOrPromise | None = None, code: str = "invalid", allow_negative: bool = False
 ) -> RegexValidator: ...
