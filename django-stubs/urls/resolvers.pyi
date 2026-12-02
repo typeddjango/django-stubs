@@ -12,8 +12,8 @@ from django.views import _ViewCallable
 
 class ResolverMatch:
     func: Callable[..., Any]
-    args: Sequence[object]
-    kwargs: Mapping[str, object]
+    args: tuple[Any, ...]
+    kwargs: dict[str, Any]
     url_name: str | None
     app_names: list[str]
     app_name: str
