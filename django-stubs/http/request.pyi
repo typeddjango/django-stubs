@@ -1,3 +1,4 @@
+import builtins
 import datetime
 from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
 from re import Pattern
@@ -247,7 +248,7 @@ class _ImmutableQueryDict(QueryDict):
     @override
     def __getitem__(self, key: str) -> str: ...
     @override
-    def dict(self) -> dict[str, str]: ...  # type: ignore[override]
+    def dict(self) -> builtins.dict[str, str]: ...  # type: ignore[override]
 
 class MediaType:
     main_type: str

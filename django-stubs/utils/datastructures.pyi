@@ -1,3 +1,4 @@
+import builtins
 from collections.abc import Collection, Iterable, Iterator, Mapping, MutableMapping, MutableSet
 from typing import Any, Generic, Never, Protocol, Self, TypeAlias, overload, type_check_only
 
@@ -98,7 +99,7 @@ class MultiValueDict(dict[_K, _V]):
     def values(self) -> Iterator[_V | list[object]]: ...  # type: ignore[override]
     @override
     def copy(self) -> Self: ...
-    def dict(self) -> dict[_K, _V | list[object]]: ...
+    def dict(self) -> builtins.dict[_K, _V | list[object]]: ...
     # These overrides are needed to convince mypy that this isn't an abstract class
     @override
     def __delitem__(self, item: _K, /) -> None: ...
