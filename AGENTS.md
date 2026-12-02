@@ -4,7 +4,7 @@
 fix it and rerun until green; on unexpected results, `just clean-cache` first.
 A missing system library (GDAL, GEOS, MySQL client) is your user's to install, see CONTRIBUTING.md.
 
-CONTRIBUTING.md also covers model-based tests, private attributes and stubtest allowlists.
+CONTRIBUTING.md also covers model-based tests and stubtest allowlists.
 
 ## Typing
 
@@ -14,6 +14,8 @@ CONTRIBUTING.md also covers model-based tests, private attributes and stubtest a
   or the stubs must copy an external API by hand (e.g. `str` methods on `_StrPromise`).
 - **Source-backed**: read the Django source (installed under `.venv`) for every type you write,
   and link a GitHub permalink to it in the PR for anything non-trivial.
+- **Public API**: stub what Django documents. A private name (`_foo`) gets a hint only when Django documents it
+  (e.g. `Model._is_pk_set`) or real-world code demonstrably needs it, such as a third-party package.
 - **Reuse**: search the repo for an existing helper, alias or naming pattern first, and follow it.
 - **Precise**: fix an error by getting the type right. `Any` or an ignore is right only when it mirrors Django
   (an override that breaks LSP, an argument Django accepts as anything) or works around a type-checker bug.
