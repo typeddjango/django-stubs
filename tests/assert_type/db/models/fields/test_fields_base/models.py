@@ -25,6 +25,10 @@ def test_model_field_classes_from_existing_locations() -> None:
     assert_type(booking.some_decimal, Decimal)
 
 
+def clearing_an_auto_field_primary_key_is_allowed() -> None:
+    Booking().id = None
+
+
 class NoPrimaryKey(models.Model):
     pass
 
@@ -40,6 +44,10 @@ class CustomPrimaryKey(models.Model):
 def test_do_not_add_id_if_field_with_primary_key_True_defined() -> None:
     assert_type(CustomPrimaryKey().my_pk, int)
     CustomPrimaryKey().id  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]  # pyrefly: ignore[missing-attribute]  # ty: ignore[missing-attribute]
+
+
+def clearing_a_custom_primary_key_is_an_error() -> None:
+    CustomPrimaryKey().my_pk = None  # type: ignore[assignment]  # pyright: ignore[reportAttributeAccessIssue]  # ty: ignore[invalid-assignment]  # pyrefly: ignore[bad-argument-type]
 
 
 class MyModel(models.Model):
@@ -115,6 +123,18 @@ def test_binary_field_return_types() -> None:
     assert_type(obj.message, bytes | memoryview[int])
 
 
+class BigAuto(models.Model):
+    id = models.BigAutoField(primary_key=True)
+
+
+def clearing_a_big_auto_field_primary_key_is_allowed() -> None:
+    BigAuto().id = None
+
+
+def reading_a_big_auto_field_primary_key_stays_int() -> None:
+    assert_type(BigAuto().id, int)
+
+
 class SmallAuto(models.Model):
     small = models.SmallAutoField(primary_key=True)
 
@@ -122,6 +142,10 @@ class SmallAuto(models.Model):
 def test_small_auto_field_class_presents_as_int() -> None:
     obj = SmallAuto()
     assert_type(obj.small, int)
+
+
+def clearing_a_small_auto_field_primary_key_is_allowed() -> None:
+    SmallAuto().small = None
 
 
 class RenamedField(models.Model):
