@@ -18,6 +18,11 @@ def fields_on_non_model_classes_resolve_to_field_type() -> None:
     assert_type(MyClass().myfield, IntegerField[int, int])
 
 
+def text_fields_expose_their_db_collation() -> None:
+    assert_type(models.CharField(db_collation="C").db_collation, str | None)
+    assert_type(models.TextField().db_collation, str | None)
+
+
 def relation_fields_built_outside_a_model_class_keep_their_related_model() -> None:
     assert_type(models.ManyToManyField(ContentType), models.ManyToManyField[ContentType, Any])
     assert_type(GenericRelation(ContentType), GenericRelation[ContentType])
