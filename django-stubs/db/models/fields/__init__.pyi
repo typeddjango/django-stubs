@@ -760,6 +760,7 @@ _GT_Char_co = TypeVar("_GT_Char_co", covariant=True, default=str)
 class CharField(Field[_ST_Char_contra, _GT_Char_co]):
     # objects are converted to string before comparison
     _pyi_lookup_exact_type: Any
+    db_collation: str | None
     # `CharField()` or `CharField(null=False)`: keeps the type var defaults.
     @overload
     def __init__(
@@ -1066,6 +1067,7 @@ _GT_Text_co = TypeVar("_GT_Text_co", covariant=True, default=str)
 class TextField(Field[_ST_Text_contra, _GT_Text_co]):
     # objects are converted to string before comparison
     _pyi_lookup_exact_type: Any
+    db_collation: str | None
     # `TextField()` or `TextField(null=False)`: keeps the type var defaults.
     @overload
     def __init__(
