@@ -37,4 +37,4 @@ d.appendlist("baz", 1)  # type: ignore[arg-type]  # pyright: ignore[reportArgume
 assert_type(list(d.items()), list[tuple[str, str | list[object]]])
 assert_type(list(d.keys()), list[str])
 assert_type(list(d.values()), list[str | list[object]])
-assert_type(d.dict(), dict[str, str | list[object]])  # ty: ignore[type-assertion-failure]
+assert_type(d.dict(), dict[str, str | list[object]])
