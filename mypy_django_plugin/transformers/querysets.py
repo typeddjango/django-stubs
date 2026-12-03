@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import defaultdict
 from typing import TYPE_CHECKING, Final, Literal
 
 from django.core.exceptions import FieldDoesNotExist, FieldError
@@ -20,6 +21,7 @@ from mypy.nodes import (
     ARG_NAMED_OPT,
     ARG_POS,
     ARG_STAR,
+    ARG_STAR2,
     CallExpr,
     Decorator,
     Expression,
@@ -31,6 +33,7 @@ from mypy.nodes import (
     Var,
 )
 from mypy.subtypes import is_subtype
+from mypy.typeops import make_simplified_union
 from mypy.types import (
     AnyType,
     CallableType,
@@ -41,7 +44,6 @@ from mypy.types import (
     TypedDictType,
     TypeOfAny,
     TypeVarType,
-    UnionType,
     get_proper_type,
 )
 from mypy.types import Type as MypyType
@@ -57,7 +59,7 @@ from mypy_django_plugin.lib.field_validation import (
 from mypy_django_plugin.transformers.models import get_annotated_type
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Sequence
 
     from django.db.models.base import Model
     from mypy.checker import TypeChecker
@@ -370,30 +372,35 @@ def _resolve_expression_type(expr_type: MypyType) -> MypyType:
     'Any' as 'TypeOfAny.special_form' mypy doesn't consider the model instance to
     contain 'Any' and the ambiguity goes away.
     """
-    expr_type = get_proper_type(expr_type)
-    resolved = (
-        UnionType.make_union([value for item in expr_type.items if (value := _resolve_output_field_type(item))])
-        if isinstance(expr_type, UnionType)
-        else _resolve_output_field_type(expr_type)
-    )
-
-    return (
-        AnyType(TypeOfAny.special_form)
-        if resolved is None or isinstance(get_proper_type(resolved), AnyType)
-        else resolved
-    )
+    resolved = _resolve_output_field_type(expr_type)
+    if resolved is None or isinstance(get_proper_type(resolved), AnyType):
+        return AnyType(TypeOfAny.special_form)
+    return resolved
 
 
 def gather_expression_types(ctx: MethodContext) -> TypedDictType:
-    kwargs = helpers.gather_keyword_arguments(ctx)
-    types = {name: _resolve_expression_type(typ) for name, typ in kwargs.items.items()}
-    required_keys = set(kwargs.required_keys)
-    for slot in zip(ctx.arg_kinds, ctx.arg_types, ctx.args, strict=False):
-        for kind, arg_type, arg in zip(*slot, strict=False):
-            if kind == ARG_POS and (alias := _aggregate_default_alias(arg, arg_type)) is not None:
-                types[alias] = _resolve_expression_type(arg_type)
-                required_keys.add(alias)
-    return helpers.make_typeddict(helpers.get_typechecker_api(ctx), types, required_keys=required_keys)
+    """Gather the resolved type of every aliased expression, unpacking `**TypedDict` arguments key by key."""
+    required: dict[str, MypyType] = {}
+    not_required: dict[str, list[MypyType]] = defaultdict(list)
+    for slot in zip(ctx.arg_kinds, ctx.arg_types, ctx.arg_names, ctx.args, strict=False):
+        for kind, arg_type, name, arg in zip(*slot, strict=False):
+            arg_type = get_proper_type(arg_type)
+            if kind in (ARG_NAMED, ARG_NAMED_OPT):
+                assert name is not None
+                required[name] = _resolve_expression_type(arg_type)
+            elif kind == ARG_POS:
+                alias = _aggregate_default_alias(arg, arg_type)
+                if alias is not None:
+                    required[alias] = _resolve_expression_type(arg_type)
+            elif kind == ARG_STAR2 and isinstance(arg_type, TypedDictType):
+                for key, item_type in arg_type.items.items():
+                    if key in arg_type.required_keys:
+                        required[key] = _resolve_expression_type(item_type)
+                    else:
+                        not_required[key].append(_resolve_expression_type(item_type))
+    # A key that is `NotRequired` in several TypedDicts can come from any of them.
+    merged = {key: make_simplified_union(types) for key, types in not_required.items() if key not in required}
+    return helpers.make_typeddict(helpers.get_typechecker_api(ctx), required | merged, required_keys=required.keys())
 
 
 def _extract_model_type_var_upper_bound(ctx: MethodContext) -> Instance | None:
@@ -422,14 +429,16 @@ def _annotate_queryset_model(
     return qs_type.copy_modified(args=[annotated_model, annotated_model if is_model_row else row])
 
 
-def _extend_values_row(api: TypeChecker, qs_type: Instance, names: Collection[str]) -> Instance:
-    """Mirror `.values(...).annotate(...)`: values() rows gain the annotated `names`, typed as Any."""
+def _extend_values_row(api: TypeChecker, qs_type: Instance, annotations: TypedDictType) -> Instance:
+    """Mirror `.values(...).annotate(...)`: values() rows gain the keys of `annotations`, typed as Any."""
     if len(qs_type.args) < 2:
         return qs_type
     row = get_proper_type(qs_type.args[1])
-    any_fields: dict[str, MypyType] = {name: AnyType(TypeOfAny.from_omitted_generics) for name in names}
+    any_fields: dict[str, MypyType] = {name: AnyType(TypeOfAny.from_omitted_generics) for name in annotations.items}
     if isinstance(row, TypedDictType):
-        row = helpers.merge_typeddict(api, row, helpers.make_typeddict(api, any_fields))
+        row = helpers.merge_typeddict(
+            api, row, helpers.make_typeddict(api, any_fields, required_keys=annotations.required_keys)
+        )
     elif isinstance(row, TupleType):
         if row.partial_fallback.type.has_base("typing.NamedTuple"):
             row = helpers.extend_oneoff_named_tuple(api, "Row", row, any_fields)
@@ -444,31 +453,29 @@ def extract_proper_type_queryset_annotate(ctx: MethodContext, django_context: Dj
     if not isinstance(default_return_type, Instance):
         return ctx.default_return_type
 
-    api = helpers.get_typechecker_api(ctx)
-    expression_types = gather_expression_types(ctx)
+    annotations = gather_expression_types(ctx)
     django_model = helpers.get_model_info_from_qs_ctx(ctx, django_context)
     if django_model is not None:
         model = django_model.typ
-        valid_types = {
-            attr_name: typ
-            for attr_name, typ in expression_types.items.items()
+        valid_names = [
+            attr_name
+            for attr_name in annotations.items
             if check_valid_attr_value(ctx, django_context, django_model, attr_name)
-        }
-        expression_types = helpers.make_typeddict(
-            api, valid_types, required_keys=expression_types.required_keys & valid_types.keys()
-        )
+        ]
+        annotations = annotations.copy_modified(item_names=valid_names)
     else:
         # Inside a generic queryset method the model is a TypeVar: annotate its upper bound,
         # so that `self.annotate(...)` matches a declared `QS[WithAnnotations[_Model, ...]]`.
         upper_bound = _extract_model_type_var_upper_bound(ctx)
-        if upper_bound is None or not expression_types.items:
+        if upper_bound is None or not annotations.items:
             return AnyType(TypeOfAny.from_omitted_generics)
         model = upper_bound
 
+    api = helpers.get_typechecker_api(ctx)
     qs_type = default_return_type
-    if expression_types.items:
-        qs_type = _annotate_queryset_model(api, qs_type, model, expression_types)
-    return _extend_values_row(api, qs_type, expression_types.items)
+    if annotations.items:
+        qs_type = _annotate_queryset_model(api, qs_type, model, annotations)
+    return _extend_values_row(api, qs_type, annotations)
 
 
 def merge_annotations_from_custom_method(ctx: MethodContext, django_context: DjangoContext) -> MypyType:
