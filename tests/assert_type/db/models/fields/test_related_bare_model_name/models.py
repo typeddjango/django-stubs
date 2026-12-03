@@ -14,6 +14,7 @@ class Author(models.Model):
 
 class Book(models.Model):
     authors = models.ManyToManyField("Author", through="BookAuthor")  # pyright: ignore[reportUnknownVariableType]
+    reviewers = models.ManyToManyField(to="Author", related_name="+")  # pyright: ignore[reportUnknownVariableType]
 
 
 class BookAuthor(models.Model):
@@ -33,9 +34,9 @@ class Sticker(OutsideBase):
     pass
 
 
-# Only the mypy plugin resolves a bare model name, the other type checkers read `Any`.
 def bare_model_name_is_resolved_in_the_app_of_the_model() -> None:
     assert_type(Book().authors.get(), Author)  # pyright: ignore[reportUnknownMemberType, reportAssertTypeFailure]  # ty: ignore[type-assertion-failure]
+    assert_type(Book().reviewers.get(), Author)  # pyright: ignore[reportUnknownMemberType, reportAssertTypeFailure]  # ty: ignore[type-assertion-failure]
     assert_type(Book.authors.through, type[BookAuthor])  # pyright: ignore[reportUnknownMemberType, reportAssertTypeFailure]  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
     assert_type(Book.authors.through.objects.get().author, Author)  # pyright: ignore[reportUnknownMemberType, reportAssertTypeFailure]  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
 
