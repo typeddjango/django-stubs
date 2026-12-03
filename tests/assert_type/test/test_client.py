@@ -4,8 +4,9 @@ from typing import Any, assert_type
 
 from django.core.handlers.asgi import ASGIRequest
 from django.core.handlers.wsgi import WSGIRequest
+from django.http import HttpRequest, HttpResponse, StreamingHttpResponse
 from django.template.base import Template
-from django.test.client import AsyncClient, AsyncRequestFactory, Client, RequestFactory
+from django.test.client import AsyncClient, AsyncRequestFactory, Client, RequestFactory, conditional_content_removal
 from django.test.utils import ContextList
 
 from django_stubs_ext import AsyncClientResponse, ClientResponse
@@ -50,3 +51,11 @@ assert_type(factory.get("foo"), WSGIRequest)
 
 async_factory = AsyncRequestFactory()
 assert_type(async_factory.get("foo"), ASGIRequest)
+
+
+# conditional_content_removal returns the response it was given
+def test_conditional_content_removal(
+    request: HttpRequest, response: HttpResponse, streaming: StreamingHttpResponse
+) -> None:
+    assert_type(conditional_content_removal(request, response), HttpResponse)
+    assert_type(conditional_content_removal(request, streaming), StreamingHttpResponse)
