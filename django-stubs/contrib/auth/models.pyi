@@ -107,8 +107,8 @@ class AbstractUser(AbstractBaseUser, PermissionsMixin):
 
     class Meta:
         abstract: ClassVar[bool]
-        verbose_name: ClassVar[str]
-        verbose_name_plural: ClassVar[str]
+        verbose_name: ClassVar[_StrOrPromise]
+        verbose_name_plural: ClassVar[_StrOrPromise]
 
     username: models.CharField[str | int, str]
     first_name: models.CharField[str | int, str]
