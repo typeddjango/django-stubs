@@ -30,6 +30,8 @@ class RawPostDataException(Exception): ...
 
 _UploadHandlerList: TypeAlias = list[uploadhandler.FileUploadHandler] | ImmutableList[uploadhandler.FileUploadHandler]
 
+_V = TypeVar("_V")
+
 class HttpHeaders(CaseInsensitiveMapping[str]):
     HTTP_PREFIX: str
     UNPREFIXED_HEADERS: set[str]
@@ -41,9 +43,9 @@ class HttpHeaders(CaseInsensitiveMapping[str]):
     @classmethod
     def to_asgi_name(cls, header: str) -> str: ...
     @classmethod
-    def to_wsgi_names(cls, headers: Mapping[str, Any]) -> dict[str, Any]: ...
+    def to_wsgi_names(cls, headers: Mapping[str, _V]) -> dict[str, _V]: ...
     @classmethod
-    def to_asgi_names(cls, headers: Mapping[str, Any]) -> dict[str, Any]: ...
+    def to_asgi_names(cls, headers: Mapping[str, _V]) -> dict[str, _V]: ...
 
 class HttpRequest:
     GET: _ImmutableQueryDict

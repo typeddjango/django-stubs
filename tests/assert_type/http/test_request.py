@@ -4,7 +4,7 @@ from collections.abc import Iterable, Iterator
 from typing import assert_type
 
 from django.http import HttpRequest, QueryDict
-from django.http.request import _ImmutableQueryDict
+from django.http.request import HttpHeaders, _ImmutableQueryDict
 
 from django_stubs_ext import MutableHttpRequest
 
@@ -57,3 +57,8 @@ def signed_cookie_default(default: int) -> None:
 def request_headers_are_strings(request: HttpRequest) -> None:
     assert_type(request.headers.get("X-Foo"), str | None)
     assert_type(request.headers["X-Foo"], str)
+
+
+# Header name conversion keeps the values
+assert_type(HttpHeaders.to_wsgi_names({"X-Foo": "bar"}), dict[str, str])
+assert_type(HttpHeaders.to_asgi_names({"X-Foo": 1}), dict[str, int])
