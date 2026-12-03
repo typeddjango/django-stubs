@@ -3,6 +3,7 @@ from typing import Any, ClassVar, Self
 
 from django.contrib.sessions.backends.base import SessionBase
 from django.db import models
+from django.utils.functional import _StrOrPromise
 from typing_extensions import TypeVar
 
 _T = TypeVar("_T", bound=AbstractBaseSession)
@@ -19,8 +20,8 @@ class AbstractBaseSession(models.Model):
 
     class Meta:
         abstract: ClassVar[bool]
-        verbose_name: ClassVar[str]
-        verbose_name_plural: ClassVar[str]
+        verbose_name: ClassVar[_StrOrPromise]
+        verbose_name_plural: ClassVar[_StrOrPromise]
 
     @classmethod
     def get_session_store_class(cls) -> type[SessionBase] | None: ...
