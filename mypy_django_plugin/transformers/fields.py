@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, NamedTuple, cast
 
 from django.core.exceptions import FieldDoesNotExist
-from django.db.models.fields import AutoField
 from django.db.models.fields.related import RelatedField
 from mypy.nodes import AssignmentStmt, CallExpr, IndexExpr, NameExpr, TypeInfo
 from mypy.semanal import SemanticAnalyzer
@@ -155,14 +154,6 @@ def get_field_descriptor_types(
     return FieldDescriptorTypes(set=set_type, get=get_type)
 
 
-def set_descriptor_types_for_field_callback(ctx: FunctionContext, django_context: DjangoContext) -> MypyType:
-    current_field = _get_current_field_from_assignment(ctx, django_context)
-    if isinstance(current_field, AutoField):
-        return set_descriptor_types_for_field(ctx, is_set_nullable=True)
-
-    return set_descriptor_types_for_field(ctx)
-
-
 def _validate_nullable_get_is_optional(ctx: FunctionContext, field_type: Instance) -> None:
     field_args = helpers.get_field_type_args(field_type)
     if field_args is None:
@@ -176,9 +167,7 @@ def _validate_nullable_get_is_optional(ctx: FunctionContext, field_type: Instanc
     )
 
 
-def set_descriptor_types_for_field(
-    ctx: FunctionContext, *, is_set_nullable: bool = False, is_get_nullable: bool = False
-) -> Instance:
+def set_descriptor_types_for_field(ctx: FunctionContext) -> Instance:
     default_return_type = cast("Instance", ctx.default_return_type)
     is_nullable = helpers.get_bool_call_argument_by_name(ctx, "null", default=False)
 
@@ -200,8 +189,7 @@ def set_descriptor_types_for_field(
     is_primary_key = helpers.get_bool_call_argument_by_name(ctx, "primary_key", default=False)
     # Allow setting field value to `None` when a field is primary key and has a default that can produce a value
     default_expr = helpers.get_call_argument_by_name(ctx, "default")
-    if default_expr is not None:
-        is_set_nullable = is_primary_key
+    is_set_nullable = default_expr is not None and is_primary_key
 
     set_type, get_type = get_field_descriptor_types(
         default_return_type.type, helpers.get_typechecker_api(ctx), is_set_nullable=False, is_get_nullable=False
@@ -221,7 +209,7 @@ def set_descriptor_types_for_field(
     # and inherited overloads until https://github.com/python/mypy/issues/22395.
     if is_set_nullable or is_nullable:
         set_type = make_optional_type(set_type)
-    if is_get_nullable or is_nullable:
+    if is_nullable:
         get_type = make_optional_type(get_type)
     return default_return_type.copy_modified(args=[set_type, get_type])
 
@@ -274,4 +262,4 @@ def transform_into_proper_return_type(ctx: FunctionContext, django_context: Djan
     if helpers.has_any_of_bases(default_return_type.type, fullnames.RELATED_FIELDS_CLASSES):
         return fill_descriptor_types_for_related_field(ctx, django_context)
 
-    return set_descriptor_types_for_field_callback(ctx, django_context)
+    return set_descriptor_types_for_field(ctx)
