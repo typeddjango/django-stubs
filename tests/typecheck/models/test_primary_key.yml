@@ -78,3 +78,91 @@
                 reveal_type(self.pk)  # N: Revealed type is "str"
                 self.id  # E: "MyModel" has no attribute "id"  [attr-defined]
                 return self.primary
+
+
+- case: test_pk_accepts_none_if_no_primary_key_defined
+  main: |
+    from myapp.models import MyModel
+    x = MyModel()
+    x.pk = None
+    x.id = None
+  installed_apps:
+    - myapp
+  files:
+    - path: myapp/__init__.py
+    - path: myapp/models.py
+      content: |
+        from django.db import models
+        class MyModel(models.Model):
+            pass
+
+
+- case: test_pk_rejects_none_if_primary_key_has_no_default
+  main: |
+    from myapp.models import MyModel
+    x = MyModel()
+    x.primary = None  # E: Incompatible types in assignment (expression has type "None", variable has type "str | int | Combinable")  [assignment]
+    x.pk = None  # E: Incompatible types in assignment (expression has type "None", variable has type "str | int | Combinable")  [assignment]
+  installed_apps:
+    - myapp
+  files:
+    - path: myapp/__init__.py
+    - path: myapp/models.py
+      content: |
+        from django.db import models
+        class MyModel(models.Model):
+            primary = models.CharField(max_length=10, primary_key=True)
+
+
+- case: test_pk_accepts_none_if_primary_key_has_default
+  main: |
+    from myapp.models import MyModel
+    x = MyModel()
+    x.primary = None
+    x.pk = None
+  installed_apps:
+    - myapp
+  files:
+    - path: myapp/__init__.py
+    - path: myapp/models.py
+      content: |
+        import uuid
+        from django.db import models
+        class MyModel(models.Model):
+            primary = models.UUIDField(primary_key=True, default=uuid.uuid4)
+
+
+- case: test_pk_is_optional_if_primary_key_is_nullable
+  main: |
+    from typing_extensions import reveal_type
+    from myapp.models import MyModel
+    x = MyModel()
+    reveal_type(x.primary)  # N: Revealed type is "int | None"
+    reveal_type(x.pk)  # N: Revealed type is "int | None"
+  installed_apps:
+    - myapp
+  files:
+    - path: myapp/__init__.py
+    - path: myapp/models.py
+      content: |
+        from django.db import models
+        class MyModel(models.Model):
+            primary = models.IntegerField(primary_key=True, null=True)
+
+
+- case: test_pk_rejects_none_if_inherited_primary_key_has_no_default
+  main: |
+    from myapp.models import Child
+    x = Child()
+    x.pk = None  # E: Incompatible types in assignment (expression has type "None", variable has type "str | int | Combinable")  [assignment]
+  installed_apps:
+    - myapp
+  files:
+    - path: myapp/__init__.py
+    - path: myapp/models.py
+      content: |
+        from django.db import models
+        class Parent(models.Model):
+            primary = models.CharField(max_length=10, primary_key=True)
+        class Child(Parent):
+            pass

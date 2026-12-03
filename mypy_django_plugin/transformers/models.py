@@ -308,8 +308,8 @@ class AddDefaultPrimaryKey(ModelClassInitializer):
             set_type, get_type = get_field_descriptor_types(
                 auto_field_info,
                 self.api,
-                is_set_nullable=True,
-                is_get_nullable=False,
+                is_set_nullable=auto_field.null or auto_field.has_default(),
+                is_get_nullable=auto_field.null,
             )
 
             self.add_new_var_to_model_class(dest_name, Instance(auto_field_info, [set_type, get_type]))
