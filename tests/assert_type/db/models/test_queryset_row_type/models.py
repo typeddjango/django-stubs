@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import datetime
 from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
 from typing import Any, assert_type
 
 from django.db import models
@@ -62,3 +63,27 @@ async def async_queryset_methods_keep_the_row_type(qs: QuerySet[Blog], manager: 
     assert_type(manager.aiterator(), AsyncIterator[Blog])
     async for blog in qs:
         assert_type(blog, Blog)
+
+
+class PathFileField(models.FileField[Any, Path]):
+    def from_db_value(self, value: str, expression: object, connection: object) -> Path:
+        return Path(value)
+
+
+class Upload(models.Model):
+    logo = models.ImageField()
+    doc = models.FileField(null=True)
+    path = PathFileField()
+
+
+def values_read_the_stored_file_name() -> None:
+    # only the mypy plugin types `values()` and `values_list()` columns, the stubs return `Any`
+    assert_type(Upload.objects.values_list("logo", flat=True).get(), str)  # pyright: ignore[reportAssertTypeFailure]  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
+    assert_type(Upload.objects.values_list("doc", flat=True).get(), str | None)  # pyright: ignore[reportAssertTypeFailure]  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
+    assert_type(Upload.objects.values_list("path", flat=True).get(), Path)  # pyright: ignore[reportAssertTypeFailure]  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
+    row = Upload.objects.values("logo", "doc").get()
+    assert_type(row["logo"], str)  # pyright: ignore[reportAssertTypeFailure]  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
+    assert_type(row["doc"], str | None)  # pyright: ignore[reportAssertTypeFailure]  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
+    named = Upload.objects.values_list(named=True).get()
+    assert_type(named.logo, str)  # pyright: ignore[reportAssertTypeFailure]  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
+    assert_type(named.doc, str | None)  # pyright: ignore[reportAssertTypeFailure]  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]

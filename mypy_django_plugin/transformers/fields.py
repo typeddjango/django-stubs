@@ -179,11 +179,8 @@ def set_descriptor_types_for_field(ctx: FunctionContext) -> Instance:
             _validate_nullable_get_is_optional(ctx, default_return_type)
         return default_return_type
 
-    # The `null=True` widening below is wrong for these two: a NULL FileField column still reads as `FieldFile`,
-    # and ArrayField's args are nested element types derived from `base_field`.
-    if helpers.has_any_of_bases(
-        default_return_type.type, (fullnames.FILE_FIELD_FULLNAME, fullnames.ARRAY_FIELD_FULLNAME)
-    ):
+    # The `null=True` widening below is wrong for ArrayField: its args are nested element types from `base_field`.
+    if default_return_type.type.has_base(fullnames.ARRAY_FIELD_FULLNAME):
         return default_return_type
 
     is_primary_key = helpers.get_bool_call_argument_by_name(ctx, "primary_key", default=False)
