@@ -620,6 +620,11 @@ def add_new_sym_for_info(
     var.is_initialized_in_class = True
     var.is_inferred = True
     var.is_classvar = is_classvar
+    replaced = info.names.get(name)
+    if is_classvar and replaced is not None and isinstance(replaced.node, Var):
+        # mypy checks the override through the `Var` of the assignment statement, not through the symbol table.
+        # That statement still points to the `Var` that is replaced here.
+        replaced.node.is_classvar = True
     info.names[name] = SymbolTableNode(MDEF, var, plugin_generated=True, no_serialize=no_serialize)
 
 
