@@ -841,7 +841,7 @@ class ProcessManyToManyFields(ModelClassInitializer):
             raise helpers.IncompleteDefnException()
         return Instance(
             default_pk_field,
-            list(get_field_descriptor_types(default_pk_field, self.api, is_set_nullable=True, is_get_nullable=False)),
+            list(get_field_descriptor_types(default_pk_field, self.api, is_set_nullable=False, is_get_nullable=False)),
         )
 
     @cached_property
