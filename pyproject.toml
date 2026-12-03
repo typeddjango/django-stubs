@@ -127,6 +127,10 @@ enabled-ignores = ["pyrefly"]
 unused-ignore = true
 deprecated = "error"
 
+[tool.ty.environment]
+# Resolve the stubs through the editable install, as users do: ty disables its Django support for first-party stubs.
+root = ["tests"]
+
 [tool.ty.terminal]
 error-on-warning = true
 
