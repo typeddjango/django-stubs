@@ -726,12 +726,15 @@ def get_model_from_expression(
     if isinstance(expr, StrExpr):
         lazy_reference = expr.value
         if "." not in lazy_reference:
-            # Django resolves a bare model name in the app of the model that declares the field
-            app_label = get_app_label_of_model(self_model, django_context)
-            lazy_reference = f"{app_label}.{lazy_reference}"
-            if app_label is None or django_context.model_class_fullname_for_label(lazy_reference) is None:
+            model_cls = django_context.get_model_class_by_bare_name(
+                lazy_reference,
+                app_label=get_app_label_of_model(self_model, django_context),
+                module=self_model.module_name,
+            )
+            if model_cls is None:
                 # An abstract model can name a model that only the app of a concrete subclass has
                 return None
+            lazy_reference = model_cls._meta.label
     elif (
         isinstance(expr, MemberExpr)
         and isinstance(expr.expr, NameExpr)
