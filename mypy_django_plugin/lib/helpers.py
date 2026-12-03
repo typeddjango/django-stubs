@@ -695,6 +695,16 @@ def model_instance(model_info: TypeInfo) -> Instance:
     return instance
 
 
+def get_app_label_of_model(model_info: TypeInfo, django_context: DjangoContext) -> str | None:
+    """Return the app label of a model, or None if no installed app contains it."""
+    model_cls = django_context.get_model_class_by_fullname(model_info.fullname)
+    if model_cls is not None:
+        return model_cls._meta.app_label
+    # An abstract model has no runtime class here, Django labels it after the app that contains its module
+    app_config = django_context.apps_registry.get_containing_app_config(model_info.module_name)
+    return app_config.label if app_config is not None else None
+
+
 def get_model_from_expression(
     expr: Expression,
     *,
@@ -715,6 +725,13 @@ def get_model_from_expression(
     lazy_reference = None
     if isinstance(expr, StrExpr):
         lazy_reference = expr.value
+        if "." not in lazy_reference:
+            # Django resolves a bare model name in the app of the model that declares the field
+            app_label = get_app_label_of_model(self_model, django_context)
+            lazy_reference = f"{app_label}.{lazy_reference}"
+            if app_label is None or django_context.model_class_fullname_for_label(lazy_reference) is None:
+                # An abstract model can name a model that only the app of a concrete subclass has
+                return None
     elif (
         isinstance(expr, MemberExpr)
         and isinstance(expr.expr, NameExpr)

@@ -1451,10 +1451,8 @@
         reveal_type(Child.parents)
         reveal_type(Child().parents)
     out: |
-        main:3: note: Revealed type is "django.db.models.fields.related_descriptors.ManyToManyDescriptor[Any, Any]"
-        main:4: note: Revealed type is "django.db.models.fields.related_descriptors.ManyRelatedManager[Any, Any]"
-        myapp/models/child:5: error: Need type annotation for "parents"  [var-annotated]
-        myapp/models/child:6: error: Need type annotation for "other_parents"  [var-annotated]
+        main:3: note: Revealed type is "django.db.models.fields.related_descriptors.ManyToManyDescriptor[myapp.models.parent.Parent, myapp.models.child.Child_parents]"
+        main:4: note: Revealed type is "myapp.models.parent.Parent_ManyRelatedManager[myapp.models.child.Child_parents]"
     installed_apps:
         -   myapp
     files:

@@ -140,8 +140,7 @@
         from django.db import models
 
         class MyModel(models.Model):
-            # Plugin doesn't handle lazy reference without app label
-            broken = models.ManyToManyField("MyModel", related_name="mymodels")  # type: ignore[var-annotated]
+            broken = models.ManyToManyField("Missing", related_name="mymodels")  # type: ignore[var-annotated]
 
         class Other(models.Model):
             field = models.ForeignKey(MyModel, related_name="others", on_delete=models.CASCADE)

@@ -239,11 +239,15 @@ class DjangoContext:
                 # same model
                 related_model_cls = field.model
             elif "." not in related_model_cls:
-                # same file model
-                related_model_fullname = f"{field.model.__module__}.{related_model_cls}"
-                related_model_cls = self.get_model_class_by_fullname(related_model_fullname)
-                if related_model_cls is None:
-                    raise UnregisteredModelError
+                # Only an abstract model keeps a bare name: Django resolves it in the app of each concrete subclass
+                try:
+                    related_model_cls = self.apps_registry.get_model(field.model._meta.app_label, related_model_cls)
+                except LookupError:
+                    # same file model
+                    related_model_fullname = f"{field.model.__module__}.{related_model_cls}"
+                    related_model_cls = self.get_model_class_by_fullname(related_model_fullname)
+                    if related_model_cls is None:
+                        raise UnregisteredModelError from None
             else:
                 try:
                     related_model_cls = self.apps_registry.get_model(related_model_cls)
