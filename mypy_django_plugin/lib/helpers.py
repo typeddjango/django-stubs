@@ -727,9 +727,7 @@ def get_model_from_expression(
         lazy_reference = expr.value
         if "." not in lazy_reference:
             model_cls = django_context.get_model_class_by_bare_name(
-                lazy_reference,
-                app_label=get_app_label_of_model(self_model, django_context),
-                module=self_model.module_name,
+                lazy_reference, app_label=get_app_label_of_model(self_model, django_context)
             )
             if model_cls is None:
                 # An abstract model can name a model that only the app of a concrete subclass has
