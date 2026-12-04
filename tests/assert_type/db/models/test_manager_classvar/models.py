@@ -61,10 +61,23 @@ class User(AbstractUser):
     objects = UserManager()  # pyright: ignore[reportUnknownVariableType]  # pyrefly: ignore[bad-override]
 
 
+class Publication(models.Model):
+    # Annotated without `ClassVar`, so the override below must stay an instance variable for mypy
+    objects: models.Manager[Self] = models.Manager()
+
+    class Meta:
+        abstract = True
+
+
+class Article(Publication):
+    objects = models.Manager()  # pyright: ignore[reportUnknownVariableType]
+
+
 def manager_override_keeps_the_type_of_the_manager() -> None:
     assert_type(Category.objects, CategoryManager)  # pyright: ignore[reportAssertTypeFailure]  # ty: ignore[type-assertion-failure]
     assert_type(ConcreteChild.objects, ConcreteChildManager)
     assert_type(User.objects, UserManager[User])  # pyrefly: ignore[assert-type]
+    assert_type(Article.objects, models.Manager[Article])  # pyrefly: ignore[assert-type]
 
 
 def dynamic_manager_override_keeps_the_queryset_methods() -> None:
