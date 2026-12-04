@@ -120,9 +120,12 @@ class MaxValueValidator(BaseValidator): ...
 class MinValueValidator(BaseValidator): ...
 
 class StepValueValidator(BaseValidator):
-    offset: int | None
+    offset: float | Decimal | None
     def __init__(
-        self, limit_value: Any | Callable[[], Any], message: _StrOrPromise | None = None, offset: int | None = None
+        self,
+        limit_value: Any | Callable[[], Any],
+        message: _StrOrPromise | None = None,
+        offset: float | Decimal | None = None,
     ) -> None: ...
 
 class MinLengthValidator(BaseValidator):
