@@ -19,7 +19,7 @@ class AbstractBaseSession(models.Model):
     objects: ClassVar[BaseSessionManager[Self]]
 
     class Meta:
-        abstract: ClassVar[bool]
+        abstract: ClassVar[bool] = True
         verbose_name: ClassVar[_StrOrPromise]
         verbose_name_plural: ClassVar[_StrOrPromise]
 

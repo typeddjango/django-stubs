@@ -21,7 +21,7 @@ class AbstractBaseUser(models.Model):
     REQUIRED_FIELDS: ClassVar[list[str]]
 
     class Meta:
-        abstract: ClassVar[bool]
+        abstract: ClassVar[bool] = True
 
     password: models.CharField[str | int, str]
     last_login: models.DateTimeField[str | dt.datetime | dt.date | None, dt.datetime | None]

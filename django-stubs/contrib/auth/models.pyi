@@ -87,7 +87,7 @@ class PermissionsMixin(models.Model):
     user_permissions = models.ManyToManyField(Permission)
 
     class Meta:
-        abstract: ClassVar[bool]
+        abstract: ClassVar[bool] = True
 
     def get_user_permissions(self, obj: Model | None = ...) -> set[str]: ...
     async def aget_user_permissions(self, obj: Model | None = ...) -> set[str]: ...
@@ -106,7 +106,7 @@ class AbstractUser(AbstractBaseUser, PermissionsMixin):
     username_validator: UnicodeUsernameValidator
 
     class Meta:
-        abstract: ClassVar[bool]
+        abstract: ClassVar[bool] = True
         verbose_name: ClassVar[_StrOrPromise]
         verbose_name_plural: ClassVar[_StrOrPromise]
 
