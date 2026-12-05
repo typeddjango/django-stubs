@@ -225,6 +225,18 @@ class DjangoContext:
         app_label, _, model_name = label.partition(".")
         return self._model_class_fullnames_by_label_lower.get(f"{app_label}.{model_name.lower()}")
 
+    def get_model_class_by_bare_name(self, name: str, *, app_label: str | None) -> type[Model] | None:
+        """
+        Resolve a model name without an app label, as Django does for the model that declares the field:
+        https://github.com/django/django/blob/6.1.3/django/db/models/fields/related.py#L71-L72
+        """
+        if app_label is None:
+            return None
+        try:
+            return self.apps_registry.get_model(app_label, name)
+        except LookupError:
+            return None
+
     def get_field_related_model_cls(self, field: RelatedField | ForeignObjectRel) -> type[Model]:
         if isinstance(field, RelatedField):
             related_model_cls = field.remote_field.model
@@ -239,9 +251,10 @@ class DjangoContext:
                 # same model
                 related_model_cls = field.model
             elif "." not in related_model_cls:
-                # same file model
-                related_model_fullname = f"{field.model.__module__}.{related_model_cls}"
-                related_model_cls = self.get_model_class_by_fullname(related_model_fullname)
+                # Only an abstract model keeps a bare name: Django resolves it in the app of each concrete subclass
+                related_model_cls = self.get_model_class_by_bare_name(
+                    related_model_cls, app_label=field.model._meta.app_label
+                )
                 if related_model_cls is None:
                     raise UnregisteredModelError
             else:
