@@ -24,8 +24,9 @@ class WithLinkToUser(models.Model):
     owner = models.ForeignKey(
         User,
         on_delete=models.CASCADE,
-        related_name='users',
+        related_name="users",
     )
+
 
 with_link = WithLinkToUser()
 assert_type(with_link.owner, User)
