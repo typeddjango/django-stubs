@@ -926,7 +926,7 @@
 
     # Simple method
     qs = FooModel.objects.with_bar()
-    reveal_type(qs)  # N: Revealed type is "myapp.models.FooQuerySet[myapp.models.FooModel@AnnotatedWith[TypedDict(myapp.models.BarDict, {'bar': str})], myapp.models.FooModel@AnnotatedWith[TypedDict(myapp.models.BarDict, {'bar': str})]]"
+    reveal_type(qs)  # N: Revealed type is "myapp.models.FooQuerySet[myapp.models.FooModel@AnnotatedWith[TypedDict(myapp.models.BarDict, {'bar': str})]]"
     obj = qs.get()
     reveal_type(obj.bar)  # N: Revealed type is "str"
     reveal_type(obj.name)  # N: Revealed type is "str"
@@ -934,7 +934,7 @@
 
     # Chained methods
     qs2 = FooModel.objects.with_bar().with_baz()
-    reveal_type(qs2)  # N: Revealed type is "myapp.models.FooQuerySet[myapp.models.FooModel@AnnotatedWith[TypedDict({'bar': str, 'baz': int})], myapp.models.FooModel@AnnotatedWith[TypedDict({'bar': str, 'baz': int})]]"
+    reveal_type(qs2)  # N: Revealed type is "myapp.models.FooQuerySet[myapp.models.FooModel@AnnotatedWith[TypedDict({'bar': str, 'baz': int})]]"
     obj2 = qs2[0]
     reveal_type(obj2.bar)  # N: Revealed type is "str"
     reveal_type(obj2.baz)  # N: Revealed type is "int"
@@ -1033,8 +1033,8 @@
     from typing_extensions import reveal_type
     from myapp.models import FooModel
 
-    reveal_type(FooModel.objects.with_bar())  # N: Revealed type is "myapp.models.FooQuerySet[myapp.models.FooModel@AnnotatedWith[TypedDict(myapp.models.BarDict, {'bar': str})], myapp.models.FooModel@AnnotatedWith[TypedDict(myapp.models.BarDict, {'bar': str})]]"
-    reveal_type(FooModel.objects.with_bar().with_baz())  # N: Revealed type is "myapp.models.FooQuerySet[myapp.models.FooModel@AnnotatedWith[TypedDict({'bar': str, 'baz': str})], myapp.models.FooModel@AnnotatedWith[TypedDict({'bar': str, 'baz': str})]]"
+    reveal_type(FooModel.objects.with_bar())  # N: Revealed type is "myapp.models.FooQuerySet[myapp.models.FooModel@AnnotatedWith[TypedDict(myapp.models.BarDict, {'bar': str})]]"
+    reveal_type(FooModel.objects.with_bar().with_baz())  # N: Revealed type is "myapp.models.FooQuerySet[myapp.models.FooModel@AnnotatedWith[TypedDict({'bar': str, 'baz': str})]]"
 
     obj = FooModel.objects.with_bar().with_baz().get()
     reveal_type(obj.bar)  # N: Revealed type is "str"

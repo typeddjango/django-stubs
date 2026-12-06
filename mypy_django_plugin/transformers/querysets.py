@@ -428,10 +428,14 @@ def _annotate_queryset_model(
 ) -> Instance:
     """Add `annotations` to the model of `qs_type`; rows that are that model follow, other rows are kept."""
     annotated_model = get_annotated_type(api, model, fields_dict=annotations)
-    row = get_proper_type(qs_type.args[1]) if len(qs_type.args) > 1 else annotated_model
-    bound = get_proper_type(row.upper_bound) if isinstance(row, TypeVarType) else row
-    is_model_row = isinstance(bound, Instance) and helpers.is_model_type(bound.type)
-    return qs_type.copy_modified(args=[annotated_model, annotated_model if is_model_row else row])
+
+    def is_model(arg: ProperType) -> bool:
+        bound = get_proper_type(arg.upper_bound) if isinstance(arg, TypeVarType) else arg
+        return isinstance(bound, Instance) and helpers.is_model_type(bound.type)
+
+    return qs_type.copy_modified(
+        args=[annotated_model if is_model(get_proper_type(arg)) else arg for arg in qs_type.args]
+    )
 
 
 def _extend_values_row(api: TypeChecker, qs_type: Instance, names: Collection[str]) -> Instance:
