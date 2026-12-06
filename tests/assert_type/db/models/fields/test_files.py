@@ -1,10 +1,13 @@
 from __future__ import annotations
 
-from typing import Any, assert_type
+from typing import TYPE_CHECKING, Any, assert_type
 
 from django.core.files.storage import Storage
 from django.db import models
 from django.db.models.fields.files import FieldFile, FileDescriptor, ImageFieldFile, ImageFileDescriptor
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 
 class MyModel(models.Model):
@@ -18,10 +21,33 @@ class MyModel(models.Model):
 instance = MyModel()
 # `FileDescriptor.__get__` always returns a `FieldFile`, even for a NULL value,
 # which is wrapped as `FieldFile(instance, field, name=None)`.
-assert_type(instance.file, FieldFile)
-assert_type(instance.image, ImageFieldFile)
-assert_type(instance.null_file, FieldFile)
-assert_type(instance.null_image, ImageFieldFile)
+assert_type(instance.file, FieldFile[str])
+assert_type(instance.image, ImageFieldFile[str])
+assert_type(instance.null_file, FieldFile[str | None])
+assert_type(instance.null_image, ImageFieldFile[str | None])
+
+
+def name_follows_the_field_nullability() -> None:
+    # An empty non-nullable field reads `""` from the database, only a nullable one can read `None`.
+    assert_type(instance.file.name, str)
+    assert_type(instance.image.name, str)
+    assert_type(instance.null_file.name, str | None)
+    assert_type(instance.null_image.name, str | None)
+    with instance.file.open() as file:
+        assert_type(file, FieldFile[str])
+
+
+def bare_annotations_accept_any_file_field(file: FieldFile, image: ImageFieldFile, files: Iterable[FieldFile]) -> None:
+    assert_type(file.name, str | None)
+    assert_type(image.name, str | None)
+
+    bare_annotations_accept_any_file_field(instance.file, instance.image, [instance.file, instance.null_image])
+    bare_annotations_accept_any_file_field(instance.null_file, instance.null_image, [])
+
+
+def named_field_file_rejects_a_nullable_field(file: FieldFile[str]) -> None:
+    named_field_file_rejects_a_nullable_field(instance.file)
+    named_field_file_rejects_a_nullable_field(instance.null_file)  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]  # pyrefly: ignore[bad-argument-type]  # ty: ignore[invalid-argument-type]
 
 
 def image_field_accepts_file_field_kwargs() -> None:
@@ -31,8 +57,8 @@ def image_field_accepts_file_field_kwargs() -> None:
         cover = models.ImageField(upload_to="covers/", storage=Storage())
 
     instance = WithKwargs()
-    assert_type(instance.avatar, ImageFieldFile)
-    assert_type(instance.cover, ImageFieldFile)
+    assert_type(instance.avatar, ImageFieldFile[str])
+    assert_type(instance.cover, ImageFieldFile[str])
 
 
 def file_and_image_class_access_returns_specific_descriptor() -> None:
