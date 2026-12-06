@@ -16,3 +16,5 @@ class ContactForm(Form): ...
 ContactFormSet = formset_factory(ContactForm)
 assert_type(ContactFormSet, type[BaseFormSet[ContactForm]])
 assert_type(ContactFormSet().forms, list[ContactForm])
+assert_type(ContactFormSet()[0], ContactForm)
+assert_type(ContactFormSet()[:1], list[ContactForm])
