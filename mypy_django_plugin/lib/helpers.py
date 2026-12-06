@@ -54,6 +54,7 @@ from mypy.types import (
     Type,
     TypedDictType,
     TypeOfAny,
+    TypeVarType,
     UnionType,
     get_proper_type,
 )
@@ -686,6 +687,14 @@ def resolve_lazy_reference(
 
 def is_model_type(info: TypeInfo) -> bool:
     return info.metaclass_type is not None and info.metaclass_type.type.has_base(fullnames.MODEL_METACLASS_FULLNAME)
+
+
+def get_model_instance(typ: MypyType) -> Instance | None:
+    """Return `typ` when it is a model, or its upper bound when it is a type var bounded by a model."""
+    typ = get_proper_type(typ)
+    if isinstance(typ, TypeVarType):
+        typ = get_proper_type(typ.upper_bound)
+    return typ if isinstance(typ, Instance) and is_model_type(typ.type) else None
 
 
 def model_instance(model_info: TypeInfo) -> Instance:

@@ -1230,18 +1230,12 @@ def handle_annotated_type(ctx: AnalyzeTypeContext, fullname: str) -> MypyType:
         # TypedDict item modifiers are not model types; they belong to mypy's TypedDict
         # analyser and are returned as they came in.
         return type_arg
-    if not isinstance(type_arg, Instance) or not helpers.is_model_type(type_arg.type):
-        if isinstance(type_arg, TypeVarType):
-            # When the first arg is a TypeVar bounded by a Model (e.g. WithAnnotations[_Model, BarDict]),
-            # use the upper bound to look up @AnnotatedWith. The method hook
-            # (merge_annotations_from_custom_method) will later replace it with the actual concrete model.
-            upper = get_proper_type(type_arg.upper_bound)
-            if isinstance(upper, Instance) and helpers.is_model_type(upper.type):
-                type_arg = upper
-            else:
-                return type_arg
-        else:
-            return type_arg
+    # A TypeVar bounded by a Model (e.g. WithAnnotations[_Model, BarDict]) is looked up through its upper bound.
+    # The method hook (merge_annotations_from_custom_method) later replaces it with the concrete model.
+    model = helpers.get_model_instance(type_arg)
+    if model is None:
+        return type_arg
+    type_arg = model
 
     fields_dict = None
     if len(args) > 1:
