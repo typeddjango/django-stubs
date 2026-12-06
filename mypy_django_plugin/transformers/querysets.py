@@ -416,10 +416,8 @@ def _extract_model_type_var_upper_bound(ctx: MethodContext) -> Instance | None:
         if not len(base_type.args) or base_type.type.has_base(fullnames.MANY_RELATED_MANAGER):
             continue
         model = get_proper_type(base_type.args[0])
-        if isinstance(model, TypeVarType):
-            upper = get_proper_type(model.upper_bound)
-            if isinstance(upper, Instance) and helpers.is_model_type(upper.type):
-                return upper
+        if isinstance(model, TypeVarType) and (upper := helpers.get_model_instance(model)) is not None:
+            return upper
     return None
 
 
@@ -428,13 +426,8 @@ def _annotate_queryset_model(
 ) -> Instance:
     """Add `annotations` to the model of `qs_type`; rows that are that model follow, other rows are kept."""
     annotated_model = get_annotated_type(api, model, fields_dict=annotations)
-
-    def is_model(arg: ProperType) -> bool:
-        bound = get_proper_type(arg.upper_bound) if isinstance(arg, TypeVarType) else arg
-        return isinstance(bound, Instance) and helpers.is_model_type(bound.type)
-
     return qs_type.copy_modified(
-        args=[annotated_model if is_model(get_proper_type(arg)) else arg for arg in qs_type.args]
+        args=[annotated_model if helpers.get_model_instance(arg) is not None else arg for arg in qs_type.args]
     )
 
 
