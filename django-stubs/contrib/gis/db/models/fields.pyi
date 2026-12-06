@@ -1,4 +1,6 @@
 from collections.abc import Iterable
+from ctypes import c_void_p
+from pathlib import Path
 from typing import Any, Literal, NamedTuple, overload
 
 from django.contrib.gis import forms
@@ -885,5 +887,6 @@ class RasterField(BaseSpatialField[_ST_Raster_contra, _GT_Raster_co]):
     def from_db_value(self, value: Any, expression: Any, connection: Any) -> Any: ...
     @override
     def contribute_to_class(self, cls: type[Model], name: str, **kwargs: Any) -> None: ...  # type: ignore[override]
+    def init_raster(self, ds_input: str | Path | bytes | dict[str, Any] | c_void_p) -> GDALRaster: ...
     @override
     def get_transform(self, name: Any) -> Any: ...
