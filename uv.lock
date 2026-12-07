@@ -433,7 +433,7 @@ dev = [
     { name = "pyyaml", specifier = "==6.0.4" },
     { name = "ty", specifier = "==1.1.0" },
     { name = "types-psycopg2" },
-    { name = "types-psycopg2", specifier = "==2.9.21.20261122" },
+    { name = "types-psycopg2", specifier = "==2.9.21.20261204" },
 ]
 pyrefly = [
     { name = "psycopg2-binary" },
@@ -454,7 +454,7 @@ tests = [
     { name = "pytest-shard", specifier = "==0.1.2" },
     { name = "pytest-xdist", specifier = "==3.8.0" },
     { name = "pyyaml", specifier = "==6.0.4" },
-    { name = "types-psycopg2", specifier = "==2.9.21.20261122" },
+    { name = "types-psycopg2", specifier = "==2.9.21.20261204" },
 ]
 ty = [
     { name = "psycopg2-binary" },
@@ -1634,11 +1634,11 @@ wheels = [
 
 [[package]]
 name = "types-psycopg2"
-version = "2.9.21.20261122"
+version = "2.9.21.20261204"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/06/98/c4d772d148d8c048ec7ac5baecccadb74b80971f6e03b32101c9ba2e9e5f/types_psycopg2-2.9.21.20261122.tar.gz", hash = "sha256:4c045b8b0add828c75f00d7d602a5375ccd433521582af1a78bb153795e7d80c", size = 28016, upload-time = "2026-11-22T08:57:54.855Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1a/65/29cd9131d1ff500db882691f942d38dcf0f4791b828f6aaa8d2b4aef5c97/types_psycopg2-2.9.21.20261204.tar.gz", hash = "sha256:311fc063394d988539d6149b0ae431ca36f583ceed00aec0c197a6bb7b093fe2", size = 28090, upload-time = "2026-12-04T02:37:35.294Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/96/68/688d4b554aac5f59630f56c773acb27f3f48ccf4450556d275e500e0c1c4/types_psycopg2-2.9.21.20261122-py3-none-any.whl", hash = "sha256:2f8288d554d59c3091c4a5b781a087e52663866e4aadf3ab5aa7e4a7eb8bc5e8", size = 25080, upload-time = "2026-11-22T08:57:54.129Z" },
+    { url = "https://files.pythonhosted.org/packages/e3/20/5498fcc1417a98e677b5be6aa76fdb531099ad2d0a28f67959cb1993763e/types_psycopg2-2.9.21.20261204-py3-none-any.whl", hash = "sha256:c5706c9ea0e8615e59d45ac7c80351c501ea239cb291bcdf269757af7e2a5cd6", size = 25086, upload-time = "2026-12-04T02:37:34.446Z" },
 ]
 
 [[package]]
