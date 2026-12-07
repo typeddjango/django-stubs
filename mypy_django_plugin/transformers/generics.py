@@ -47,13 +47,9 @@ def reparametrize_generic_class(
     fully-explicit parametrizations by binding each explicit arg as both
     the bound and the PEP 696 default of a synthesized covariant TypeVar.
 
-    Note that this does not happen if mypy is run with disallow_any_generics = True,
-    as not specifying the generic type is then considered an error.
+    Note that omitted type arguments are left alone if mypy is run with disallow_any_generics = True,
+    unless every type var of the parent has a default: mypy then reports nothing to fill in.
     """
-    if ctx.api.options.disallow_any_generics:
-        # Let mypy's own "missing type arguments" error stand rather than silently reparametrize.
-        return
-
     class_info = ctx.api.lookup_fully_qualified_or_none(ctx.cls.fullname)
     if class_info is None or class_info.node is None:
         return
@@ -72,6 +68,11 @@ def reparametrize_generic_class(
 
     parent_info = parent_class.type
     if _omits_type_args(ctx.cls, parent_info):
+        if ctx.api.options.disallow_any_generics and not all(
+            type_var.has_default() for type_var in parent_info.defn.type_vars
+        ):
+            # Let mypy's own "missing type arguments" error stand rather than silently reparametrize.
+            return
         # Args were omitted -- reuse the parent's TypeVars so their existing
         # PEP 696 defaults (e.g. `_Row_co = TypeVar(default=_Model_co)`) are preserved.
         type_vars = list(parent_info.defn.type_vars)
