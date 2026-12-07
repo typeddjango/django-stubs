@@ -23,6 +23,7 @@ from mypy.types import (
     AnyType,
     CallableType,
     Instance,
+    Overloaded,
     ProperType,
     TypeOfAny,
     TypeType,
@@ -98,10 +99,14 @@ def get_method_type_from_dynamic_manager(
     # For methods on the manager that return a queryset we need to override the
     # return type to be the actual queryset class, not the base QuerySet that's
     # used by the typing stubs.
-    if method_name in MANAGER_METHODS_RETURNING_QUERYSET and isinstance(
-        (method_proper_type := get_proper_type(method_type)), CallableType
-    ):
-        method_type = method_proper_type.copy_modified(ret_type=queryset_instance)
+    if method_name in MANAGER_METHODS_RETURNING_QUERYSET:
+        method_proper_type = get_proper_type(method_type)
+        if isinstance(method_proper_type, CallableType):
+            method_type = method_proper_type.copy_modified(ret_type=queryset_instance)
+        elif isinstance(method_proper_type, Overloaded):
+            method_type = Overloaded(
+                [item.copy_modified(ret_type=queryset_instance) for item in method_proper_type.items]
+            )
 
     return get_proper_type(method_type)
 

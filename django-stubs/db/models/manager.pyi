@@ -10,6 +10,7 @@ from django.db.models.query import (
     QuerySet,
     RawQuerySet,
     _LookupT_co,
+    _OrderByFieldName,
     _PrefetchedQuerySetT_co,
     _Resolvable,
     _ToAttrT_co,
@@ -70,7 +71,7 @@ class Manager(BaseManager[_T_co, _QS_co]):
     _queryset_class: type[QuerySet[Any, Any]]
     # NOTE: The following methods are in common with QuerySet. Methods that proxy to `get_queryset()` and
     # preserve its type return `_QS_co`; methods building a differently-typed queryset (e.g. `values`,
-    # `datetimes`, `extra`) return a plain `QuerySet` instead.
+    # `datetimes`) return a plain `QuerySet` instead.
     def iterator(self, chunk_size: int | None = ...) -> Iterator[_T_co]: ...
     def aiterator(self, chunk_size: int = ...) -> AsyncIterator[_T_co]: ...
     def aggregate(self, *args: _Resolvable, **kwargs: _Resolvable) -> dict[str, Any]: ...
@@ -181,16 +182,27 @@ class Manager(BaseManager[_T_co, _QS_co]):
     def alias(self, *args: _Resolvable, **kwargs: _Resolvable) -> _QS_co: ...
     def order_by(self, *field_names: str | Combinable) -> _QS_co: ...
     def distinct(self, *field_names: str) -> _QS_co: ...
-    # extra() return type won't be supported any time soon
+    @overload
     def extra(
         self,
-        select: dict[str, Any] | None = ...,
-        where: list[str] | None = ...,
-        params: list[Any] | None = ...,
-        tables: list[str] | None = ...,
-        order_by: Sequence[str] | None = ...,
-        select_params: Sequence[Any] | None = ...,
-    ) -> QuerySet[Any]: ...
+        select: None = None,
+        where: Sequence[str] | None = None,
+        params: Sequence[Any] | None = None,
+        tables: Sequence[str] | None = None,
+        order_by: Sequence[_OrderByFieldName] | None = None,
+        select_params: Sequence[Any] | None = None,
+    ) -> _QS_co: ...
+    # `select` adds attributes to the rows that no type checker can know
+    @overload
+    def extra(
+        self,
+        select: dict[str, Any],
+        where: Sequence[str] | None = None,
+        params: Sequence[Any] | None = None,
+        tables: Sequence[str] | None = None,
+        order_by: Sequence[_OrderByFieldName] | None = None,
+        select_params: Sequence[Any] | None = None,
+    ) -> QuerySet[Any, Any]: ...
     def reverse(self) -> _QS_co: ...
     @overload
     def defer(self, clear: None, /) -> _QS_co: ...
