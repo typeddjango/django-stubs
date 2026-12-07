@@ -16,7 +16,7 @@ from django.utils.deconstruct import _Deconstructible
 from django.utils.functional import cached_property
 from typing_extensions import TypeVar, override
 
-_OutputField = TypeVar("_OutputField", bound=Field, default=Field)
+_OutputField_co = TypeVar("_OutputField_co", bound=Field, covariant=True, default=Field)
 _Numeric: TypeAlias = float | Decimal
 _AddOperand: TypeAlias = datetime.datetime | datetime.timedelta | _Numeric | Combinable | str | None
 _SubOperand: TypeAlias = datetime.datetime | datetime.timedelta | _Numeric | Combinable | None
@@ -191,7 +191,7 @@ class OuterRef(F):
     def __init__(self, name: str | OuterRef) -> None: ...
     def relabeled_clone(self, relabels: Any) -> Self: ...
 
-class Func(SQLiteNumericMixin, Expression, Generic[_OutputField]):
+class Func(SQLiteNumericMixin, Expression, Generic[_OutputField_co]):
     @cached_property
     @override
     def allowed_default(self) -> bool: ...  # type: ignore[override]
@@ -201,7 +201,7 @@ class Func(SQLiteNumericMixin, Expression, Generic[_OutputField]):
     arity: int | None
     source_expressions: list[Expression]
     extra: dict[Any, Any]
-    def __init__(self, *expressions: Any, output_field: _OutputField | None = None, **extra: Any) -> None: ...
+    def __init__(self, *expressions: Any, output_field: _OutputField_co | None = None, **extra: Any) -> None: ...
     @override
     def as_sql(
         self,
@@ -325,14 +325,17 @@ class Case(Expression):
         **extra_context: Any,
     ) -> _AsSqlType: ...
 
-class Subquery(BaseExpression, Combinable, Generic[_OutputField]):
+class Subquery(BaseExpression, Combinable, Generic[_OutputField_co]):
     template: str
     subquery: bool
     query: Query
     extra: dict[Any, Any]
     def __init__(
-        self, queryset: Query | QuerySet[Any] | Subquery, output_field: _OutputField | None = None, **extra: Any
+        self, queryset: Query | QuerySet[Any] | Subquery, output_field: _OutputField_co | None = None, **extra: Any
     ) -> None: ...
+    @cached_property
+    @override
+    def output_field(self) -> _OutputField_co: ...
     @property
     def external_aliases(self) -> set[str]: ...
     def get_external_cols(self) -> list[Col]: ...

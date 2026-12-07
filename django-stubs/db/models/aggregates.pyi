@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from typing import Any, ClassVar, overload
 
 from django.db.backends.base.base import BaseDatabaseWrapper
-from django.db.models.expressions import BaseExpression, Combinable, Func, _OutputField
+from django.db.models.expressions import BaseExpression, Combinable, Func, _OutputField_co
 from django.db.models.fields import Field, IntegerField
 from django.db.models.functions.mixins import FixDurationInputMixin, NumericOutputFieldMixin
 from django.db.models.query import _OrderByFieldName
@@ -13,7 +13,7 @@ from typing_extensions import TypeVar, override
 _ST = TypeVar("_ST")
 _GT = TypeVar("_GT")
 
-class Aggregate(Func[_OutputField]):
+class Aggregate(Func[_OutputField_co]):
     name: str | None
     filter: Any
     allow_distinct: bool
@@ -62,7 +62,7 @@ class Aggregate(Func[_OutputField]):
         self, compiler: SQLCompiler, connection: BaseDatabaseWrapper, **extra_context: Any
     ) -> _AsSqlType: ...
 
-class AnyValue(Aggregate[_OutputField]):
+class AnyValue(Aggregate[_OutputField_co]):
     # `AnyValue("price", output_field=IntegerField())`: an aggregate over no rows returns `None`.
     @overload
     def __init__(
@@ -104,7 +104,7 @@ class AnyValue(Aggregate[_OutputField]):
         self, compiler: SQLCompiler, connection: BaseDatabaseWrapper, **extra_context: Any
     ) -> _AsSqlType: ...
 
-class Avg(FixDurationInputMixin, NumericOutputFieldMixin, Aggregate[_OutputField]):
+class Avg(FixDurationInputMixin, NumericOutputFieldMixin, Aggregate[_OutputField_co]):
     # `Avg("price", output_field=IntegerField())`: an aggregate over no rows returns `None`.
     @overload
     def __init__(
@@ -161,7 +161,7 @@ class Count(Aggregate):
         **extra: Any,
     ) -> None: ...
 
-class Max(Aggregate[_OutputField]):
+class Max(Aggregate[_OutputField_co]):
     # `Max("price", output_field=IntegerField())`: an aggregate over no rows returns `None`.
     @overload
     def __init__(
@@ -199,7 +199,7 @@ class Max(Aggregate[_OutputField]):
         **extra: Any,
     ) -> None: ...
 
-class Min(Aggregate[_OutputField]):
+class Min(Aggregate[_OutputField_co]):
     # `Min("price", output_field=IntegerField())`: an aggregate over no rows returns `None`.
     @overload
     def __init__(
@@ -265,7 +265,7 @@ class StringAgg(Aggregate):
     @override
     def as_sqlite(self, compiler: SQLCompiler, connection: BaseDatabaseWrapper, **extra_context: Any) -> _AsSqlType: ...
 
-class Sum(FixDurationInputMixin, Aggregate[_OutputField]):
+class Sum(FixDurationInputMixin, Aggregate[_OutputField_co]):
     # `Sum("price", output_field=IntegerField())`: an aggregate over no rows returns `None`.
     @overload
     def __init__(
