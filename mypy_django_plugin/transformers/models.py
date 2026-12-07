@@ -699,9 +699,12 @@ class AddExtraFieldMethods(ModelClassInitializer):
                 )
 
         # get_next_by, get_previous_by for Date, DateTime
+        info = self.model_classdef.info
+        # Another row's type args are unknown, `Self` would bind the receiver's.
+        self_type = None if info.type_vars else info.self_type
+        return_type = helpers.model_instance(info) if self_type is None else self_type
         for field in self.django_context.get_model_fields(model_cls):
             if isinstance(field, DateField | DateTimeField) and not field.null:
-                return_type = helpers.model_instance(self.model_classdef.info)
                 kwargs_type = self.api.named_type("builtins.object")
                 add_method_to_class(
                     self.api,
@@ -716,6 +719,8 @@ class AddExtraFieldMethods(ModelClassInitializer):
                         )
                     ],
                     return_type=return_type,
+                    self_type=self_type,
+                    tvar_def=self_type,
                 )
                 add_method_to_class(
                     self.api,
@@ -730,6 +735,8 @@ class AddExtraFieldMethods(ModelClassInitializer):
                         )
                     ],
                     return_type=return_type,
+                    self_type=self_type,
+                    tvar_def=self_type,
                 )
 
 
