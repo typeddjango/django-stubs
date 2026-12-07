@@ -1,5 +1,6 @@
 from argparse import ArgumentParser, HelpFormatter, Namespace
 from collections.abc import Callable, Iterable, Sequence
+from io import TextIOBase
 from typing import Any, Literal, Never, TextIO
 
 from django.apps.config import AppConfig
@@ -34,7 +35,8 @@ class DjangoHelpFormatter(HelpFormatter):
     @override
     def add_arguments(self, actions: Any) -> Any: ...
 
-class OutputWrapper:
+# Not a runtime subclass, but registered as a virtual one with `TextIOBase.register()`
+class OutputWrapper(TextIOBase):
     @property
     def style_func(self) -> Callable[[str], str]: ...
     @style_func.setter
@@ -42,9 +44,12 @@ class OutputWrapper:
     ending: str
     def __init__(self, out: TextIO, ending: str = "\n") -> None: ...
     def __getattr__(self, name: str) -> Any: ...
+    @override
     def flush(self) -> None: ...
+    @override
     def isatty(self) -> bool: ...
-    def write(
+    @override
+    def write(  # type: ignore[override]
         self, msg: str = "", style_func: Callable[[str], str] | None = None, ending: str | None = None
     ) -> None: ...
 
