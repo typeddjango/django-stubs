@@ -290,10 +290,10 @@ def gather_kwargs(ctx: MethodContext) -> dict[str, MypyType] | None:
 
 
 def reparameterize_func_output_field(ctx: FunctionContext) -> MypyType:
-    """Reparameterize Func[_OutputField] from the output_field argument.
+    """Reparameterize Func[_OutputField_co] from the output_field argument.
 
     When a generic Func subclass like Substr is nested directly inside a call with
-    **kwargs: Any (e.g., QuerySet.annotate()), mypy infers _OutputField=Any because
+    **kwargs: Any (e.g., QuerySet.annotate()), mypy infers _OutputField_co=Any because
     the target type is unconstrained. This hook corrects the return type by extracting
     the actual output_field argument type.
     """
@@ -331,7 +331,7 @@ def _resolve_output_field_type(expr_type: MypyType) -> MypyType | None:
         return None
 
     # First, check generic type args for Field subclasses.
-    # This supports the Generic[_OutputField] pattern (e.g., Subquery[IntegerField], Substr[BinaryField]).
+    # This supports the Generic[_OutputField_co] pattern (e.g., Subquery[IntegerField], Substr[BinaryField]).
     # Generic args take priority over ClassVar so that explicit type params override defaults.
     for arg in proper.args:
         arg_proper = get_proper_type(arg)
