@@ -246,10 +246,21 @@ class QuerySet(AltersData, _SupportsContains[object], Iterable[_Row_co], Sized, 
     def alias(self, *args: _Resolvable, **kwargs: _Resolvable) -> Self: ...
     def order_by(self, *field_names: _OrderByFieldName) -> Self: ...
     def distinct(self, *field_names: str) -> Self: ...
-    # extra() return type won't be supported any time soon
+    @overload
     def extra(
         self,
-        select: dict[str, Any] | None = None,
+        select: None = None,
+        where: Sequence[str] | None = None,
+        params: Sequence[Any] | None = None,
+        tables: Sequence[str] | None = None,
+        order_by: Sequence[_OrderByFieldName] | None = None,
+        select_params: Sequence[Any] | None = None,
+    ) -> Self: ...
+    # `select` adds attributes to the rows that no type checker can know
+    @overload
+    def extra(
+        self,
+        select: dict[str, Any],
         where: Sequence[str] | None = None,
         params: Sequence[Any] | None = None,
         tables: Sequence[str] | None = None,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import datetime
 import uuid
-from typing import TYPE_CHECKING, assert_type
+from typing import TYPE_CHECKING, Any, assert_type
 
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.db import models
@@ -58,6 +58,7 @@ def declared_manager_is_a_plain_manager_of_its_model() -> None:
 def as_manager_keeps_the_queryset_type() -> None:
     assert_type(Blog.from_queryset.all(), BlogQuerySet)
     assert_type(Blog.from_queryset.get(), Blog)
+    assert_type(Blog.from_queryset.extra(where=["1=1"]), BlogQuerySet)
 
 
 def related_manager_call_switches_to_the_named_manager(related: RelatedManager[Blog, BlogQuerySet]) -> None:
@@ -71,6 +72,7 @@ def manager_methods_return_the_declared_queryset_type_param() -> None:
     assert_type(Blog.objects.all(), BlogQuerySet)
     assert_type(Blog.objects.filter(), BlogQuerySet)
     assert_type(Blog.objects.only("id"), BlogQuerySet)
+    assert_type(Blog.objects.extra(where=["1=1"]), BlogQuerySet)
     assert_type(Blog.objects.union(Blog.objects.all()), BlogQuerySet)
     assert_type(Blog.objects.all().queryset_method(), int)
     assert_type(Blog.objects.filter().queryset_method(), int)
@@ -78,11 +80,14 @@ def manager_methods_return_the_declared_queryset_type_param() -> None:
     assert_type(Blog.objects.get(), Blog)
     # Methods building a differently-typed queryset stay plain `QuerySet`
     assert_type(Blog.objects.dates("created_at", "day"), QuerySet[Blog, datetime.date])
+    assert_type(Blog.objects.extra(select={"one": "1"}), QuerySet[Any, Any])
 
 
 def custom_queryset_methods_return_self(qs: BlogQuerySet) -> None:
     assert_type(qs[:9], BlogQuerySet)
     assert_type(qs.none(), BlogQuerySet)
+    assert_type(qs.extra(where=["1=1"]), BlogQuerySet)
+    assert_type(qs.extra({"one": "1"}), QuerySet[Any, Any])
     assert_type(qs & qs, BlogQuerySet)
     assert_type(qs.get(), Blog)
 
