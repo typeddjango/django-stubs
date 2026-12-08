@@ -1115,3 +1115,61 @@
         class Tag(models.Model):
             name = models.CharField(max_length=10)
             objects = TagQuerySet.as_manager()
+
+# Regression test for https://github.com/typeddjango/django-stubs/issues/3839
+- case: annotate_with_closed_typeddict
+  main: |
+    from typing import final
+    from typing_extensions import TypedDict, reveal_type
+    from django.db import models
+    from django.db.models.functions import Coalesce
+    from django_stubs_ext import WithAnnotations
+    from myapp.models import Item
+
+    @final
+    class ExtraFields(TypedDict, closed=True):
+        computed_value: int | None
+
+    @final
+    class ExtraTwoFields(TypedDict, closed=True):
+        computed_value: int | None
+        other_value: int
+
+    class OpenExtraFields(TypedDict):
+        computed_value: int | None
+
+    def get_items() -> models.QuerySet[WithAnnotations[Item, ExtraFields]]:
+        return Item.objects.annotate(
+            computed_value=Coalesce("primary_value", "fallback_value"),
+        )
+
+    def get_items_chained() -> models.QuerySet[WithAnnotations[Item, ExtraTwoFields]]:
+        return Item.objects.annotate(
+            computed_value=Coalesce("primary_value", "fallback_value"),
+        ).annotate(
+            other_value=models.Count("id"),
+        )
+
+    def get_items_open_extra() -> models.QuerySet[WithAnnotations[Item, OpenExtraFields]]:
+        return Item.objects.annotate(
+            computed_value=Coalesce("primary_value", "fallback_value"),
+            other_value=models.Count("id"),
+        )
+
+    def get_items_missing_key() -> models.QuerySet[WithAnnotations[Item, ExtraFields]]:
+        return Item.objects.annotate(  # E: Incompatible return value type (got "QuerySet[Item@AnnotatedWith[TypedDict({'other_value': int})], Item@AnnotatedWith[TypedDict({'other_value': int})]]", expected "QuerySet[Item@AnnotatedWith[ExtraFields], Item@AnnotatedWith[ExtraFields]]")  [return-value]
+            other_value=models.Count("id"),
+        )
+
+    reveal_type(get_items().get().computed_value)  # N: Revealed type is "int | None"
+  installed_apps:
+    - myapp
+  files:
+    - path: myapp/__init__.py
+    - path: myapp/models.py
+      content: |
+        from django.db import models
+
+        class Item(models.Model):
+            primary_value = models.IntegerField(null=True)
+            fallback_value = models.IntegerField(null=True)

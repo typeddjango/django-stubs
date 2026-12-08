@@ -1277,6 +1277,11 @@ def get_annotated_type(
     """
     Get a model type that can be used to represent an annotated model
     """
+    if getattr(fields_dict, "is_closed", False):
+        # `.annotate()` synthesizes open anonymous TypedDicts so chained annotations
+        # remain assignable; strip `closed=True` from user-supplied TypedDicts so
+        # `WithAnnotations[Model, ClosedTD]` still matches `.annotate(...)`.
+        fields_dict = fields_dict.copy_modified(is_closed=False)
     extra_attrs = helpers.merge_extra_attrs(model_type.extra_attrs, new_attrs=fields_dict.items)
 
     annotated_model: TypeInfo | None
