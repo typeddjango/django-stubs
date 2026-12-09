@@ -52,6 +52,8 @@ class _AssertTemplateUsedContext:
 
 class _AssertTemplateNotUsedContext(_AssertTemplateUsedContext): ...
 
+class DatabaseOperationForbidden(AssertionError): ...
+
 class _DatabaseFailure:
     wrapped: Any
     message: str
