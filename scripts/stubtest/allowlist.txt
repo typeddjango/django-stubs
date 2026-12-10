@@ -60,6 +60,20 @@ django.utils.archive.BaseArchive.extract
 # Runtime default is the cached_property descriptor itself
 django.contrib.auth.password_validation.CommonPasswordValidator.__init__
 
+# Properties returning the wrapped file's bound methods at runtime, stubbed as methods so `File` matches file protocols
+django.core.files.utils.FileProxyMixin.fileno
+django.core.files.utils.FileProxyMixin.flush
+django.core.files.utils.FileProxyMixin.isatty
+django.core.files.utils.FileProxyMixin.read
+django.core.files.utils.FileProxyMixin.readinto
+django.core.files.utils.FileProxyMixin.readline
+django.core.files.utils.FileProxyMixin.readlines
+django.core.files.utils.FileProxyMixin.seek
+django.core.files.utils.FileProxyMixin.tell
+django.core.files.utils.FileProxyMixin.truncate
+django.core.files.utils.FileProxyMixin.write
+django.core.files.utils.FileProxyMixin.writelines
+
 # Promise is lazy, see notes in .pyi
 django.utils.functional.Promise.__init__
 django.utils.functional.Promise.__add__
