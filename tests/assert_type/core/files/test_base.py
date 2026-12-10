@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import io
-from typing import assert_type
+from typing import TYPE_CHECKING, assert_type
 
-from django.core.files.base import ContentFile, File
-from django.db.models.fields.files import FieldFile
+if TYPE_CHECKING:
+    from django.core.files.base import ContentFile, File
+    from django.db.models.fields.files import FieldFile
 
 
 def read_text(file: File[bytes]) -> str:
