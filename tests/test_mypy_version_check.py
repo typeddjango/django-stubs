@@ -58,7 +58,7 @@ def test_parse_mypy_version(raw: str | None, expected: tuple[int, int, int] | No
         pytest.param("1.18.0+dev.1", id="dev build inside range"),
         pytest.param(None, id="unknown"),
         pytest.param("", id="empty"),
-        pytest.param("garbage", id="unparseable"),
+        pytest.param("garbage", id="unparsable"),
     ],
 )
 def test_compatible_versions_do_not_warn(version: str | None) -> None:
