@@ -48,9 +48,8 @@ def get_next_and_previous_by_accept_arbitrary_kwargs(article: Article) -> None:
 
 
 def get_next_and_previous_by_absent_for_nullable_date_fields(article: Article) -> None:
-    # ty synthesizes them for nullable fields too.
-    article.get_next_by_reviewed()  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]  # pyrefly: ignore[missing-attribute]
-    article.get_previous_by_reviewed()  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]  # pyrefly: ignore[missing-attribute]
+    article.get_next_by_reviewed()  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]  # pyrefly: ignore[missing-attribute]  # ty: ignore[missing-attribute]
+    article.get_previous_by_reviewed()  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]  # pyrefly: ignore[missing-attribute]  # ty: ignore[missing-attribute]
 
 
 def get_next_and_previous_by_return_the_receiver_type(article: _ArticleT, news: NewsArticle) -> _ArticleT:
