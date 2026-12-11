@@ -110,9 +110,11 @@ assert_type(prepare_lookup_value("field", ["a", "b"]), list[str] | list[bool])
 # str input: split (__in) -> list[str], bool (__isnull), or str (pass-through)
 assert_type(prepare_lookup_value("field", "value"), str | bool | list[str])
 
+
 # Non-str, non-list values pass through unchanged (e.g. datetime from date_hierarchy
 # in ChangeList.get_filters)
-assert_type(prepare_lookup_value("field", datetime.datetime.now()), datetime.datetime)
+def test_prepare_lookup_value_passes_through(moment: datetime.datetime) -> None:
+    assert_type(prepare_lookup_value("field", moment), datetime.datetime)
 
 
 # Values are not limited to list[str] — any iterable of objects is accepted
