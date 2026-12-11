@@ -7,6 +7,8 @@ import sys
 import textwrap
 from typing import TYPE_CHECKING
 
+import pytest
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -24,7 +26,16 @@ def assert_mypy_passes(project_dir: Path) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_relation_added_in_another_app_invalidates_cached_model_module(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("related_model", "related_model_module", "related_model_class"),
+    [
+        ("accounts.Organization", "accounts.models", "Organization"),
+        ("auth.User", "django.contrib.auth.models", "User"),
+    ],
+)
+def test_relation_added_in_another_app_invalidates_cached_model_module(
+    tmp_path: Path, related_model: str, related_model_module: str, related_model_class: str
+) -> None:
     write_file(
         tmp_path / "mypy.ini",
         """
@@ -35,7 +46,14 @@ def test_relation_added_in_another_app_invalidates_cached_model_module(tmp_path:
         django_settings_module = mysettings
         """,
     )
-    write_file(tmp_path / "mysettings.py", 'SECRET_KEY = "1"\nINSTALLED_APPS = ["accounts", "followups"]\n')
+    # The same apps in both runs, so the `INSTALLED_APPS` part of the cache key can't invalidate anything
+    write_file(
+        tmp_path / "mysettings.py",
+        """
+        SECRET_KEY = "1"
+        INSTALLED_APPS = ["django.contrib.contenttypes", "django.contrib.auth", "accounts", "followups"]
+        """,
+    )
     write_file(tmp_path / "accounts" / "__init__.py", "")
     write_file(
         tmp_path / "accounts" / "models.py",
@@ -51,23 +69,21 @@ def test_relation_added_in_another_app_invalidates_cached_model_module(tmp_path:
     write_file(tmp_path / "followups" / "models.py", "")
     assert_mypy_passes(tmp_path)
 
-    # `accounts/models.py` doesn't change, so mypy would load `Organization` from the cache of the first run
+    # The related model's module doesn't change, so mypy would load it from the cache of the first run
     write_file(
         tmp_path / "followups" / "models.py",
-        """
+        f"""
         from django.db import models
 
-        from accounts.models import Organization
+        from {related_model_module} import {related_model_class}
 
 
         class Settings(models.Model):
-            organization = models.OneToOneField(
-                "accounts.Organization", related_name="followup_settings", on_delete=models.CASCADE
-            )
+            owner = models.OneToOneField("{related_model}", related_name="followup_settings", on_delete=models.CASCADE)
 
 
-        def get_followup_settings(organization: Organization) -> Settings:
-            return organization.followup_settings
+        def get_followup_settings(owner: {related_model_class}) -> Settings:
+            return owner.followup_settings
         """,
     )
     assert_mypy_passes(tmp_path)
