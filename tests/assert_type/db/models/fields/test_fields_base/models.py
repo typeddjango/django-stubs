@@ -120,7 +120,7 @@ class EncodedMessage(models.Model):
 
 def test_binary_field_return_types() -> None:
     obj = EncodedMessage(message=b"\x010")
-    assert_type(obj.message, bytes | memoryview[int])
+    assert_type(obj.message, bytes | memoryview)
 
 
 class BigAuto(models.Model):
@@ -291,8 +291,8 @@ def every_builtin_field_reads_null_true_as_optional() -> None:
     assert_type(instance.uid, uuid.UUID)
     assert_type(instance.null_uid, uuid.UUID | None)
 
-    assert_type(instance.blob, bytes | memoryview[int])
-    assert_type(instance.null_blob, bytes | memoryview[int] | None)
+    assert_type(instance.blob, bytes | memoryview)
+    assert_type(instance.null_blob, bytes | memoryview | None)
 
     assert_type(instance.path, str)
     assert_type(instance.null_path, str | None)
