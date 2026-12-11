@@ -14,12 +14,12 @@ class User(models.Model):
     username = models.CharField(max_length=100)
 
 
-class Names(TypedDict):
+class Names(ClosableTypedDict, closed=True):
     lower_name: Func[CharField[str, str]]
     initial: NotRequired[Func[CharField[str, str]]]
 
 
-class NonTotalNames(TypedDict, total=False):
+class NonTotalNames(ClosableTypedDict, closed=True, total=False):
     lower_name: Required[Func[CharField[str, str]]]
     initial: Func[CharField[str, str]]
 
@@ -29,7 +29,7 @@ class ClosedReadOnlyNames(ClosableTypedDict, closed=True):
     initial: NotRequired[Func[CharField[str, str]]]
 
 
-class Counts(TypedDict):
+class Counts(ClosableTypedDict, closed=True):
     post_count: Count
 
 
