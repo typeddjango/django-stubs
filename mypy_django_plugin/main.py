@@ -50,8 +50,11 @@ from mypy_django_plugin.transformers.models import MetaclassAdjustments, handle_
 from mypy_django_plugin.transformers.request import check_querydict_is_mutable
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable, Iterator
 
+    from django.db.models import Model
+    from django.db.models.fields.related import RelatedField
+    from django.db.models.fields.reverse_related import ForeignObjectRel
     from mypy.options import Options
     from mypy.types import Type as MypyType
 
@@ -95,6 +98,21 @@ class NewSemanalDjangoPlugin(Plugin):
                 return True
         return False
 
+    def _iter_related_models(self, model_class: type[Model]) -> Iterator[tuple[str, type[Model]]]:
+        """Yield the field name and related model of each forward and reverse relation of `model_class`."""
+        relations: Iterable[RelatedField | ForeignObjectRel] = itertools.chain(
+            # forward relations
+            self.django_context.get_model_related_fields(model_class),
+            # reverse relations - `related_objects` is private API (according to docstring)
+            model_class._meta.related_objects,
+        )
+        for field in relations:
+            try:
+                related_model_cls = self.django_context.get_field_related_model_cls(field)
+            except UnregisteredModelError:
+                continue
+            yield field.name, related_model_cls
+
     @override
     def get_additional_deps(self, file: MypyFile) -> list[tuple[int, str, int]]:
         # for settings
@@ -130,16 +148,7 @@ class NewSemanalDjangoPlugin(Plugin):
             return list(deps)
 
         for model_class in defined_model_classes.values():
-            for field in itertools.chain(
-                # forward relations
-                self.django_context.get_model_related_fields(model_class),
-                # reverse relations - `related_objects` is private API (according to docstring)
-                model_class._meta.related_objects,
-            ):
-                try:
-                    related_model_cls = self.django_context.get_field_related_model_cls(field)  # type: ignore[arg-type]
-                except UnregisteredModelError:
-                    continue
+            for _, related_model_cls in self._iter_related_models(model_class):
                 related_model_module = related_model_cls.__module__
                 if related_model_module != file.fullname:
                     deps.add(self._new_dependency(related_model_module))
@@ -383,9 +392,24 @@ class NewSemanalDjangoPlugin(Plugin):
             extra_data["django_stubs_ext_version"] = django_stubs_ext_version
         return self.plugin_config.to_json(extra_data)
 
+    @cached_property
+    def _model_relations_by_module(self) -> dict[str, list[list[str]]]:
+        return {
+            module: sorted(
+                [model_name, field_name, helpers.get_class_fullname(related_model_cls)]
+                for model_name, model_class in model_classes.items()
+                for field_name, related_model_cls in self._iter_related_models(model_class)
+            )
+            for module, model_classes in self.django_context.model_modules.items()
+        }
+
     @override
     def report_config_data(self, ctx: ReportConfigContext) -> dict[str, Any]:
-        return self._report_config_data
+        model_relations = self._model_relations_by_module.get(ctx.id)
+        if model_relations is None:
+            return self._report_config_data
+        # A relation declared in another module changes this module's attributes and deps without changing its source
+        return {**self._report_config_data, "model_relations": model_relations}
 
 
 @cache
