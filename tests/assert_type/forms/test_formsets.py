@@ -30,3 +30,11 @@ CustomContactFormSet = formset_factory(ContactForm, formset=ContactFormSetBase)
 assert_type(CustomContactFormSet, type[ContactFormSetBase])
 assert_type(CustomContactFormSet.initial_for(["a"]), list[dict[str, str]])
 assert_type(formset_factory(ContactForm, ContactFormSetBase, 2), type[ContactFormSetBase])
+
+
+class AddressForm(Form): ...
+
+
+# Should be an error, as AddressForm isn't ContactFormSetBase's form, but a type variable's bound
+# can't use another type variable: https://github.com/python/typing/issues/1226
+assert_type(formset_factory(AddressForm, formset=ContactFormSetBase), type[ContactFormSetBase])
