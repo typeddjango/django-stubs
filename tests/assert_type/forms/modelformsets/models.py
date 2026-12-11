@@ -18,10 +18,14 @@ class Book(models.Model):
     pass
 
 
+class AuthorForm(ModelForm[Author]): ...
+
+
+class BookForm(ModelForm[Book]): ...
+
+
 def test_form_parameter_defaults_to_model_form() -> None:
     """`_ModelFormT` defaults to `ModelForm[_M]`, so the form parameter can be omitted."""
-
-    class AuthorForm(ModelForm[Author]): ...
 
     implicit: BaseModelFormSet[Author] = BaseModelFormSet()
     explicit: BaseModelFormSet[Author, AuthorForm] = BaseModelFormSet()
@@ -44,3 +48,34 @@ def test_model_choice_iterator(field: ModelChoiceField[Author], iterator: ModelC
     assert_type(field.iterator, "type[ModelChoiceIterator[Author]]")
     assert_type(iterator.field, "ModelChoiceField[Author]")
     assert_type(iterator.queryset, "models.QuerySet[Author]")
+
+
+class AuthorFormSetBase(BaseModelFormSet[Author]): ...
+
+
+class BookInlineFormSetBase(BaseInlineFormSet[Book, Author]): ...
+
+
+def test_model_formset_factories_without_formset() -> None:
+    from django.contrib.contenttypes.forms import generic_inlineformset_factory
+    from django.forms.models import inlineformset_factory, modelformset_factory
+
+    assert_type(modelformset_factory(Author, form=AuthorForm), "type[BaseModelFormSet[Author, AuthorForm]]")
+    assert_type(inlineformset_factory(Author, Book, form=BookForm), "type[BaseInlineFormSet[Book, Author, BookForm]]")
+    assert_type(generic_inlineformset_factory(Book, form=BookForm), "type[BaseGenericInlineFormSet[Book, BookForm]]")
+
+
+def test_model_formset_factories_return_the_formset_passed_in() -> None:
+    from django.contrib.contenttypes.forms import BaseGenericInlineFormSet, generic_inlineformset_factory
+    from django.forms.models import inlineformset_factory, modelformset_factory
+
+    class BookGenericFormSetBase(BaseGenericInlineFormSet[Book]): ...
+
+    assert_type(modelformset_factory(Author, formset=AuthorFormSetBase), type[AuthorFormSetBase])
+    assert_type(modelformset_factory(Author, AuthorForm, None, AuthorFormSetBase, 2), type[AuthorFormSetBase])
+
+    assert_type(inlineformset_factory(Author, Book, formset=BookInlineFormSetBase), type[BookInlineFormSetBase])
+    assert_type(inlineformset_factory(Author, Book, BookForm, BookInlineFormSetBase), type[BookInlineFormSetBase])
+
+    assert_type(generic_inlineformset_factory(Book, formset=BookGenericFormSetBase), type[BookGenericFormSetBase])
+    assert_type(generic_inlineformset_factory(Book, BookForm, BookGenericFormSetBase), type[BookGenericFormSetBase])
