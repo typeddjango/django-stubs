@@ -48,6 +48,7 @@ from mypy_django_plugin.transformers.managers import (
 )
 from mypy_django_plugin.transformers.models import MetaclassAdjustments, handle_annotated_type, process_model_class
 from mypy_django_plugin.transformers.request import check_querydict_is_mutable
+from mypy_django_plugin.version_check import warn_if_incompatible_mypy
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -397,4 +398,8 @@ def _package_version(package: str) -> str | None:
 
 
 def plugin(version: str) -> type[NewSemanalDjangoPlugin]:
+    # `version` is the mypy version supplied by mypy itself; warn (once, non-fatally)
+    # if it is outside the supported range. The package `__init__` already checks the
+    # installed version before mypy-internal imports, so this is normally deduped.
+    warn_if_incompatible_mypy(version)
     return NewSemanalDjangoPlugin

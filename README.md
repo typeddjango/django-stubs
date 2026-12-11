@@ -91,6 +91,11 @@ We rely on different `django` and `mypy` versions:
 What "partial" support means, and why we don't pin to the exact Django/mypy version, is explained in
 https://github.com/typeddjango/django-stubs/discussions/2101#discussioncomment-9276632.
 
+If your installed `mypy` is outside the supported range above, the mypy plugin prints a non-fatal
+warning to stderr and continues anyway (a `mypy` one release ahead of or behind the range usually
+works, it just isn't tested by us). To silence it for good, install a compatible version with
+`pip install 'django-stubs[compatible-mypy]'`.
+
 ## Sponsors
 
 [![Sponsors](https://opencollective.com/typeddjangoorg/tiers/sponsors.svg?width=890)](https://opencollective.com/typeddjangoorg)
