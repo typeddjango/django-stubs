@@ -64,7 +64,7 @@ from mypy.typevars import fill_typevars, fill_typevars_with_any
 from mypy_django_plugin.lib import fullnames
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator, Mapping, Sequence
+    from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 
     from django.db.models.base import Model
 
@@ -548,11 +548,13 @@ def _get_fallback_typeddict(api: SemanticAnalyzer | CheckerPluginInterface) -> I
 def make_typeddict(
     api: SemanticAnalyzer | CheckerPluginInterface,
     fields: dict[str, MypyType],
+    *,
+    required_keys: Collection[str] | None = None,
 ) -> TypedDictType:
     """Create a TypedDict from a python dict of field names and types."""
     return TypedDictType(
         items=fields,
-        required_keys=set(fields.keys()),
+        required_keys=set(fields.keys() if required_keys is None else required_keys),
         readonly_keys=set(),
         fallback=_get_fallback_typeddict(api),
     )
