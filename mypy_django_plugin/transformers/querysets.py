@@ -341,7 +341,7 @@ def _resolve_output_field_type(expr_type: MypyType) -> MypyType | None:
 
 
 def _resolve_expression_type(expr_type: MypyType) -> MypyType:
-    """Try to resolve the output_field type for each expression. For expressions
+    """Try to resolve the output_field type for the expression. For expressions
     with a static ClassVar output_field (e.g. Count → IntegerField → int),
     we can infer the concrete Python type. Otherwise, fall back to Any.
 
