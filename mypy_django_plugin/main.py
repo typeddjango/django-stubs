@@ -99,7 +99,10 @@ class NewSemanalDjangoPlugin(Plugin):
         return False
 
     def _iter_related_models(self, model_class: type[Model]) -> Iterator[tuple[str, type[Model]]]:
-        """Yield the field name and related model of each forward and reverse relation of `model_class`."""
+        """Yield the field name and related model of each forward and reverse relation of `model_class`.
+
+        `get_additional_deps` and `report_config_data` share it, so a new dependency always changes the cache key.
+        """
         relations: Iterable[RelatedField | ForeignObjectRel] = itertools.chain(
             # forward relations
             self.django_context.get_model_related_fields(model_class),
@@ -394,6 +397,7 @@ class NewSemanalDjangoPlugin(Plugin):
 
     @cached_property
     def _model_relations_by_module(self) -> dict[str, list[list[str]]]:
+        """Each model module's relations as [model, field name, related model], sorted so the cache key is stable."""
         return {
             module: sorted(
                 [model_name, field_name, helpers.get_class_fullname(related_model_cls)]
