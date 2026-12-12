@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import os
 import sys
 from collections import defaultdict
@@ -119,6 +120,37 @@ class DjangoContext:
         for field in model_cls._meta.get_fields():
             if isinstance(field, ForeignObjectRel):
                 yield field
+
+    def iter_related_models(self, model_cls: type[Model]) -> Iterator[tuple[str, type[Model]]]:
+        """Yield the field name and related model of each forward and reverse relation of `model_cls`.
+
+        The plugin's `get_additional_deps` and `model_relations_by_module` share it,
+        so a new dependency always changes the cache key.
+        """
+        relations: Iterable[RelatedField | ForeignObjectRel] = itertools.chain(
+            # forward relations
+            self.get_model_related_fields(model_cls),
+            # reverse relations - `related_objects` is private API (according to docstring)
+            model_cls._meta.related_objects,
+        )
+        for field in relations:
+            try:
+                related_model_cls = self.get_field_related_model_cls(field)
+            except UnregisteredModelError:
+                continue
+            yield field.name, related_model_cls
+
+    @cached_property
+    def model_relations_by_module(self) -> dict[str, list[list[str]]]:
+        """Each model module's relations as [model, field name, related model], sorted so the cache key is stable."""
+        return {
+            module: sorted(
+                [model_name, field_name, helpers.get_class_fullname(related_model_cls)]
+                for model_name, model_cls in model_classes.items()
+                for field_name, related_model_cls in self.iter_related_models(model_cls)
+            )
+            for module, model_classes in self.model_modules.items()
+        }
 
     def get_field_lookup_exact_type(self, api: TypeChecker, field: _AnyField, context: Context) -> MypyType:
         if isinstance(field, RelatedField | ForeignObjectRel):
