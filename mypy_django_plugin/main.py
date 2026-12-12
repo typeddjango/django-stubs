@@ -410,7 +410,9 @@ class NewSemanalDjangoPlugin(Plugin):
     @override
     def report_config_data(self, ctx: ReportConfigContext) -> dict[str, Any]:
         model_relations = self._model_relations_by_module.get(ctx.id)
-        if model_relations is None:
+        # TODO: remove once https://github.com/python/mypy/issues/20279 is resolved
+        # dmypy started from a fine-grained cache crashes when this rejects only some modules' cache
+        if model_relations is None or self.options.cache_fine_grained:
             return self._report_config_data
         # A relation declared in another module changes this module's attributes and deps without changing its source
         return {**self._report_config_data, "model_relations": model_relations}
