@@ -80,14 +80,14 @@ def manager_methods_return_the_declared_queryset_type_param() -> None:
     assert_type(Blog.objects.get(), Blog)
     # Methods building a differently-typed queryset stay plain `QuerySet`
     assert_type(Blog.objects.dates("created_at", "day"), QuerySet[Blog, datetime.date])
-    assert_type(Blog.objects.extra(select={"one": "1"}), QuerySet[Any, Any])
+    assert_type(Blog.objects.extra(select={"one": "1"}), QuerySet[Blog, Any])
 
 
 def custom_queryset_methods_return_self(qs: BlogQuerySet) -> None:
     assert_type(qs[:9], BlogQuerySet)
     assert_type(qs.none(), BlogQuerySet)
     assert_type(qs.extra(where=["1=1"]), BlogQuerySet)
-    assert_type(qs.extra({"one": "1"}), QuerySet[Any, Any])
+    assert_type(qs.extra({"one": "1"}), QuerySet[Blog, Any])
     assert_type(qs & qs, BlogQuerySet)
     assert_type(qs.get(), Blog)
 
