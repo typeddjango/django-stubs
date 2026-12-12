@@ -45,8 +45,8 @@ class Media:
     def __init__(
         self,
         media: type | None = None,
-        css: dict[str, Sequence[str]] | None = None,
-        js: Sequence[str] | None = None,
+        css: dict[str, Sequence[str | Stylesheet]] | None = None,
+        js: Sequence[str | Script] | None = None,
     ) -> None: ...
     def render(self, *, attrs: Any | None = None) -> SafeString: ...
     def render_js(self, *, attrs: Any | None = None) -> list[SafeString]: ...

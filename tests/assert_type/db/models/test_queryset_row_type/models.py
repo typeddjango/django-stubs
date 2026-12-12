@@ -61,6 +61,9 @@ async def async_queryset_methods_keep_the_row_type(qs: QuerySet[Blog], manager: 
     assert_type(await qs.acreate(), Blog)
     assert_type(qs.aiterator(), AsyncIterator[Blog])
     assert_type(manager.aiterator(), AsyncIterator[Blog])
+    assert_type(await qs.ain_bulk(), dict[Any, Blog])
+    assert_type(await manager.ain_bulk(), dict[Any, Blog])
+    assert_type(await qs.values_list("created_at", flat=True).ain_bulk(), dict[Any, datetime.datetime])  # pyright: ignore[reportAssertTypeFailure]  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
     async for blog in qs:
         assert_type(blog, Blog)
 
@@ -84,6 +87,11 @@ def values_read_the_stored_file_name() -> None:
     row = Upload.objects.values("logo", "doc").get()
     assert_type(row["logo"], str)  # pyright: ignore[reportAssertTypeFailure]  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
     assert_type(row["doc"], str | None)  # pyright: ignore[reportAssertTypeFailure]  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
+    # in_bulk() after values() / values_list() maps each key to the row (Django 6.1+)
+    assert_type(Upload.objects.in_bulk(), dict[Any, Upload])
+    assert_type(Upload.objects.all().in_bulk(), dict[Any, Upload])
+    assert_type(Upload.objects.values("logo").in_bulk()[1]["logo"], str)  # pyright: ignore[reportAssertTypeFailure]  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
+    assert_type(Upload.objects.values_list("logo", flat=True).in_bulk(), dict[Any, str])  # pyright: ignore[reportAssertTypeFailure]  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
     named = Upload.objects.values_list(named=True).get()
     assert_type(named.logo, str)  # pyright: ignore[reportAssertTypeFailure]  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
     assert_type(named.doc, str | None)  # pyright: ignore[reportAssertTypeFailure]  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
