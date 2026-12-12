@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import importlib.metadata
-import itertools
 import sys
 from functools import cache, cached_property, partial
 from typing import TYPE_CHECKING, Any, Final
@@ -23,7 +22,6 @@ from typing_extensions import override
 
 from mypy_django_plugin.config import DjangoPluginConfig
 from mypy_django_plugin.django.context import DjangoContext
-from mypy_django_plugin.exceptions import UnregisteredModelError
 from mypy_django_plugin.lib import fullnames, helpers
 from mypy_django_plugin.transformers import (
     apps,
@@ -130,16 +128,7 @@ class NewSemanalDjangoPlugin(Plugin):
             return list(deps)
 
         for model_class in defined_model_classes.values():
-            for field in itertools.chain(
-                # forward relations
-                self.django_context.get_model_related_fields(model_class),
-                # reverse relations - `related_objects` is private API (according to docstring)
-                model_class._meta.related_objects,
-            ):
-                try:
-                    related_model_cls = self.django_context.get_field_related_model_cls(field)  # type: ignore[arg-type]
-                except UnregisteredModelError:
-                    continue
+            for _, related_model_cls in self.django_context.iter_related_models(model_class):
                 related_model_module = related_model_cls.__module__
                 if related_model_module != file.fullname:
                     deps.add(self._new_dependency(related_model_module))
@@ -385,7 +374,13 @@ class NewSemanalDjangoPlugin(Plugin):
 
     @override
     def report_config_data(self, ctx: ReportConfigContext) -> dict[str, Any]:
-        return self._report_config_data
+        model_relations = self.django_context.model_relations_by_module.get(ctx.id)
+        # TODO: remove once https://github.com/python/mypy/issues/20279 is resolved
+        # dmypy started from a fine-grained cache crashes when this rejects only some modules' cache
+        if model_relations is None or self.options.cache_fine_grained:
+            return self._report_config_data
+        # A relation declared in another module changes this module's attributes and deps without changing its source
+        return {**self._report_config_data, "model_relations": model_relations}
 
 
 @cache
