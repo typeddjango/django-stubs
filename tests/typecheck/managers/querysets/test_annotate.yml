@@ -493,6 +493,12 @@
         User.objects.values(foo=F("id")).annotate(foo=F("username")) # E: Attribute "foo" already defined on "django.contrib.auth.models.User"  [no-redef]
         User.objects.annotate(computed=F('id')).annotate(computed=F('username')) # E: Attribute "computed" already defined on "django.contrib.auth.models.User@AnnotatedWith[TypedDict({'computed': Any})]"  [no-redef]
 
+        # Unpacked TypedDict keys are checked like keywords
+        class Clash(TypedDict):
+            username: F
+        clash: Clash
+        User.objects.annotate(**clash) # E: Attribute "username" already defined on "django.contrib.auth.models.User"  [no-redef]
+
         # Should be ok if filtered with `values` / `values_list`
         User.objects.values_list("id").annotate(username=F("username"))
         User.objects.values("id").annotate(username=F("username"))
@@ -545,6 +551,81 @@
         # Test name collision with model fields when field IS in values_list - should error
         User.objects.values_list("username", named=True).annotate(username=F("first_name"))  # E: Attribute "username" already defined on "django.contrib.auth.models.User"  [no-redef]
         User.objects.values_list("id", "username", named=True).annotate(username=F("first_name"))  # E: Attribute "username" already defined on "django.contrib.auth.models.User"  [no-redef]
+
+- case: annotate_expands_typeddict_with_extras
+  expect_fail: yes  # mypy does not support TypedDict(extra_items=...)
+                    # https://github.com/python/mypy/issues/18176
+  main: |
+    from typing import cast, NotRequired
+    from typing_extensions import reveal_type, TypedDict as FutureTypedDict
+    from myapp.models import User
+    from django.db.models import BigIntegerField, CharField, F, Func
+    from django.db.models.functions import Lower
+
+    class AnnotationWithExtras(FutureTypedDict, extra_items=Func[BigIntegerField[int, int]]):
+        value: Func[CharField[str, str]]
+        other: NotRequired[Func[CharField[str, str]]]
+
+    lower = cast(Func[CharField[str, str]], Lower("username"))
+    pkpp = cast(Func[BigIntegerField[int, int]], F("pk") + 1)
+    reveal_type(User.objects.annotate(**AnnotationWithExtras(value=lower, ignored_extra=pkpp))) # N: Revealed type is "django.db.models.query.QuerySet[myapp.models.User@AnnotatedWith[TypedDict({'value': str, 'other'?: str})], myapp.models.User@AnnotatedWith[TypedDict({'value': str, 'other'?: str})]]"
+
+  installed_apps:
+    - myapp
+  files:
+    - path: myapp/__init__.py
+    - path: myapp/models.py
+      content: |
+        from django.db import models
+        class User(models.Model):
+            username = models.CharField(max_length=100)
+
+- case: annotate_expands_typeddict_merge_reusing_keys
+  skip: yes  # mypy crashes on key reuse
+             # Fixed with: https://github.com/python/mypy/pull/22449
+  main: |
+    from typing import cast, NotRequired, TypedDict
+    from typing_extensions import reveal_type
+    from myapp.models import User
+    from django.db.models import BigIntegerField, CharField, F, Func
+    from django.db.models.functions import Lower
+
+    class ImplicitTotalAnnotation(TypedDict):
+        value: Func[CharField[str, str]]
+        other: NotRequired[Func[CharField[str, str]]]
+
+    class OtherRequiredAnnotation(TypedDict):
+        other: Func[BigIntegerField[int, int]]
+
+    lower = cast(Func[CharField[str, str]], Lower("username"))
+    pkpp = cast(Func[BigIntegerField[int, int]], F("pk") + 1)
+    reveal_type(User.objects.annotate( # N: Revealed type is "django.db.models.query.QuerySet[myapp.models.User@AnnotatedWith[TypedDict({'value': str, 'other': int})], myapp.models.User@AnnotatedWith[TypedDict({'value': str, 'other': int})]]"
+        **ImplicitTotalAnnotation(value=lower),
+        **OtherRequiredAnnotation(other=pkpp),
+    ))
+
+    reveal_type(User.objects.annotate( # N: Revealed type is "django.db.models.query.QuerySet[myapp.models.User@AnnotatedWith[TypedDict({'other': int, 'value': str})], myapp.models.User@AnnotatedWith[TypedDict({'other': int, 'value': str})]]"
+        **OtherRequiredAnnotation(other=pkpp),
+        **ImplicitTotalAnnotation(value=lower),
+    ))
+
+    class OtherOptionalAnnotation(TypedDict):
+        other: NotRequired[Func[BigIntegerField[int, int]]]
+
+    reveal_type(User.objects.annotate( # N: Revealed type is "django.db.models.query.QuerySet[myapp.models.User@AnnotatedWith[TypedDict({'value': str, 'other'?: str | int})], myapp.models.User@AnnotatedWith[TypedDict({'value': str, 'other'?: str | int})]]"
+        **ImplicitTotalAnnotation(value=lower),
+        **OtherOptionalAnnotation(other=pkpp),
+    ))
+
+  installed_apps:
+    - myapp
+  files:
+    - path: myapp/__init__.py
+    - path: myapp/models.py
+      content: |
+        from django.db import models
+        class User(models.Model):
+            username = models.CharField(max_length=100)
 
 # Regression test for https://github.com/typeddjango/django-stubs/issues/3098
 # __isnull lookup on annotated fields should expect bool, not the annotation type
