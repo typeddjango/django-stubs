@@ -180,8 +180,15 @@ class DjangoContext:
             rel_field = related_model_cls._meta.get_field(to_field_name)
             if not isinstance(rel_field, Field):
                 return None  # Not supported
-            return rel_field
-        return self.get_primary_key_field(related_model_cls)
+        else:
+            rel_field = self.get_primary_key_field(related_model_cls)
+        if isinstance(rel_field, ForeignKey):
+            # A relation stores the value of its own target field, Django's `ForeignKey` delegates to `target_field`
+            try:
+                return self.get_related_target_field(self.get_field_related_model_cls(rel_field), rel_field)
+            except UnregisteredModelError:
+                return None
+        return rel_field
 
     def get_primary_key_field(self, model_cls: type[Model]) -> Field:
         for field in model_cls._meta.get_fields():

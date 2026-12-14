@@ -321,11 +321,20 @@ class AddPrimaryKeyAlias(AddDefaultPrimaryKey):
         # We also need to override existing `pk` definition from `stubs`:
         auto_field = model_cls._meta.pk
         if auto_field is not None:  # type: ignore[comparison-overlap]
-            self.create_autofield(
-                auto_field=auto_field,
-                dest_name="pk",
-                existing_field=self.model_classdef.info.has_readable_member(auto_field.name),
-            )
+            existing_field = self.model_classdef.info.has_readable_member(auto_field.name)
+            if isinstance(auto_field, ForeignKey):
+                # A relation primary key holds the value of its target field, like its `<fk>_id`
+                try:
+                    related_model_cls = self.django_context.get_field_related_model_cls(auto_field)
+                except UnregisteredModelError:
+                    return  # `AddRelatedModelsId` reports it
+                if related_model_cls._meta.abstract:
+                    return
+                target_field = self.django_context.get_related_target_field(related_model_cls, auto_field)
+                if target_field is None:
+                    return
+                auto_field = target_field
+            self.create_autofield(auto_field=auto_field, dest_name="pk", existing_field=existing_field)
 
 
 class AddRelatedModelsId(ModelClassInitializer):
