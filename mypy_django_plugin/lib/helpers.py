@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, NamedTuple, Self, TypedDict, cast
 from mypy import checker
 from mypy.checker import TypeChecker
 from mypy.checkmember import analyze_member_access
-from mypy.expandtype import expand_type
+from mypy.expandtype import expand_type, expand_type_by_instance
 from mypy.lookup import lookup_fully_qualified
 from mypy.maptype import map_instance_to_supertype
 from mypy.mro import calculate_mro
@@ -384,21 +384,16 @@ def get_private_descriptor_type(type_info: TypeInfo, private_field_name: str, is
     return AnyType(TypeOfAny.explicit)
 
 
-def get_field_type_from_model_type_info(info: TypeInfo | None, field_name: str) -> Instance | None:
-    if info is None:
+def get_field_type_from_model_type(model_type: Instance, field_name: str) -> MypyType | None:
+    declaring_info = model_type.type.get_containing_type_info(field_name)
+    if declaring_info is None:
         return None
-    field_node = info.get(field_name)
-    if field_node is None:
+    field_type = get_proper_type(declaring_info.names[field_name].type)
+    # Not every model attribute is a field, e.g. a reverse o2o accessor.
+    if not isinstance(field_type, Instance) or not field_type.type.has_base(fullnames.FIELD_FULLNAME):
         return None
-    field_type = get_proper_type(field_node.type)
-    if not isinstance(field_type, Instance):
-        return None
-    # Field declares a set and a get type arg. Fallback to `None` when we can't find any args.
-    # Not every model attribute is a field,
-    # a reverse o2o accessor is a two arg descriptor whose args would be misread as set/get types.
-    if len(field_type.args) != 2 or not field_type.type.has_base(fullnames.FIELD_FULLNAME):
-        return None
-    return field_type
+    # A field inherited from a generic model is declared in terms of that model's type vars.
+    return expand_type_by_instance(field_type, map_instance_to_supertype(model_type, declaring_info))
 
 
 class FieldTypeArgs(NamedTuple):

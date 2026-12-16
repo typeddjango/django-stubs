@@ -26,7 +26,7 @@ def return_proper_field_type_from_get_field(ctx: MethodContext, django_context: 
     ):
         return ctx.default_return_type
 
-    field_type = helpers.get_field_type_from_model_type_info(model_type.type, field_name)
+    field_type = helpers.get_field_type_from_model_type(model_type, field_name)
     if field_type is not None:
         return field_type
 
