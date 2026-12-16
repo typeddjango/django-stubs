@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from typing import Any, Protocol, TypeAlias, type_check_only
 
 from django.db.models import Choices
@@ -6,7 +6,7 @@ from typing_extensions import TypeVar
 
 _Choice: TypeAlias = tuple[Any, Any]
 _ChoiceNamedGroup: TypeAlias = tuple[str, Iterable[_Choice]]
-_Choices: TypeAlias = Iterable[_Choice | _ChoiceNamedGroup]
+_Choices: TypeAlias = Sequence[_Choice | _ChoiceNamedGroup]
 _ChoicesMapping: TypeAlias = Mapping[Any, Any]
 _ChoicesPrimitive: TypeAlias = _Choices | _ChoicesMapping | type[Choices]
 _ChoicesInput: TypeAlias = _ChoicesPrimitive | Callable[[], _ChoicesPrimitive]  # noqa: PYI047
