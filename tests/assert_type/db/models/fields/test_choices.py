@@ -40,8 +40,8 @@ def choices_class() -> type[models.Choices]:
 
 # ty drops `type[Choices]` from the union: https://github.com/astral-sh/ty/issues/4551
 def field_choices() -> None:
-    models.CharField(choices=Kind)  # ty: ignore[invalid-argument-type]
-    models.IntegerField(choices=Size)  # ty: ignore[invalid-argument-type]
+    models.CharField(choices=Kind)
+    models.IntegerField(choices=Size)
     models.CharField(choices=pairs())
     models.CharField(choices=mapping())
     models.CharField(choices=grouped_pairs())
@@ -56,10 +56,10 @@ def field_choices() -> None:
 
 # Fields redeclaring `choices` accept the same input.
 def redeclared_field_choices() -> None:
-    models.GeneratedField(expression=models.Value("a"), output_field=models.CharField(), db_persist=False, choices=Kind)  # ty: ignore[invalid-argument-type]
-    models.FileField(choices=Kind)  # ty: ignore[invalid-argument-type]
+    models.GeneratedField(expression=models.Value("a"), output_field=models.CharField(), db_persist=False, choices=Kind)
+    models.FileField(choices=Kind)
     models.ForeignKey("auth.User", models.CASCADE, choices=mapping())
     models.OneToOneField("auth.User", models.CASCADE, choices=mapping)
-    models.ManyToManyField("auth.User", choices=Kind)  # ty: ignore[invalid-argument-type]
-    ArrayField(models.CharField(), choices=Kind)  # ty: ignore[no-matching-overload]
+    models.ManyToManyField("auth.User", choices=Kind)
+    ArrayField(models.CharField(), choices=Kind)
     PointField(choices=grouped_pairs)
