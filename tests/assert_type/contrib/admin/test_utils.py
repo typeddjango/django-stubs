@@ -19,13 +19,13 @@ from django.db.models.functions import Upper
 
 @admin.display(description="Name")
 def upper_case_name(obj: Person) -> str:
-    return f"{obj.first_name} {obj.last_name}".upper()  # pyright: ignore[reportUnknownMemberType]
+    return f"{obj.first_name} {obj.last_name}".upper()
 
 
 class Person(models.Model):
-    first_name = models.CharField(max_length=None)  # pyright: ignore[reportUnknownVariableType]
-    last_name = models.CharField(max_length=None)  # pyright: ignore[reportUnknownVariableType]
-    birthday = models.DateField()  # pyright: ignore[reportUnknownVariableType]
+    first_name = models.CharField(max_length=None)
+    last_name = models.CharField(max_length=None)
+    birthday = models.DateField()
 
 
 class PersonListAdmin(admin.ModelAdmin[Person]):
@@ -75,19 +75,19 @@ assert person_tuple_admin.fields is not None  # type: ignore[comparison-overlap]
 assert person_fieldset_list_admin.fieldsets is not None  # type: ignore[comparison-overlap]
 assert person_fieldset_tuple_admin.fieldsets is not None  # type: ignore[comparison-overlap]
 
-assert_type(flatten(person_list_admin.fields), list[str])  # ty: ignore[no-matching-overload,type-assertion-failure]
+assert_type(flatten(person_list_admin.fields), list[str])
 assert_type(flatten(person_list_admin.get_fields(request)), list[str])
 assert_type(flatten(person_tuple_admin.fields), list[str])
 assert_type(flatten(person_tuple_admin.get_fields(request)), list[str])
 
-assert_type(flatten(person_list_admin.list_display), list[_DisplayT[Person]])  # ty: ignore[no-matching-overload,type-assertion-failure]
-assert_type(flatten(person_list_admin.get_list_display(request)), list[_DisplayT[Person]])  # ty: ignore[type-assertion-failure]
+assert_type(flatten(person_list_admin.list_display), list[_DisplayT[Person]])
+assert_type(flatten(person_list_admin.get_list_display(request)), list[_DisplayT[Person]])
 assert_type(flatten(person_tuple_admin.list_display), list[_DisplayT[Person]])
-assert_type(flatten(person_tuple_admin.get_list_display(request)), list[_DisplayT[Person]])  # ty: ignore[type-assertion-failure]
+assert_type(flatten(person_tuple_admin.get_list_display(request)), list[_DisplayT[Person]])
 
-assert_type(flatten_fieldsets(person_fieldset_list_admin.fieldsets), list[str])  # ty: ignore[invalid-argument-type]
+assert_type(flatten_fieldsets(person_fieldset_list_admin.fieldsets), list[str])
 assert_type(flatten_fieldsets(person_fieldset_list_admin.get_fieldsets(request)), list[str])
-assert_type(flatten_fieldsets(person_fieldset_tuple_admin.fieldsets), list[str])  # ty: ignore[invalid-argument-type]
+assert_type(flatten_fieldsets(person_fieldset_tuple_admin.fieldsets), list[str])
 assert_type(flatten_fieldsets(person_fieldset_tuple_admin.get_fieldsets(request)), list[str])
 
 
@@ -110,9 +110,11 @@ assert_type(prepare_lookup_value("field", ["a", "b"]), list[str] | list[bool])
 # str input: split (__in) -> list[str], bool (__isnull), or str (pass-through)
 assert_type(prepare_lookup_value("field", "value"), str | bool | list[str])
 
+
 # Non-str, non-list values pass through unchanged (e.g. datetime from date_hierarchy
 # in ChangeList.get_filters)
-assert_type(prepare_lookup_value("field", datetime.datetime.now()), datetime.datetime)
+def test_prepare_lookup_value_passes_through(moment: datetime.datetime) -> None:
+    assert_type(prepare_lookup_value("field", moment), datetime.datetime)
 
 
 # Values are not limited to list[str] — any iterable of objects is accepted

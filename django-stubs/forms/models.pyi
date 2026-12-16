@@ -28,7 +28,7 @@ _Widgets: TypeAlias = dict[str, type[Widget] | Widget]
 _Labels: TypeAlias = dict[str, str]
 _HelpTexts: TypeAlias = dict[str, str]
 _ErrorMessages: TypeAlias = dict[str, dict[str, str]]
-_FormFieldCallback: TypeAlias = Callable[[models.Field[Any, Any]], Field | None]
+_FormFieldCallback: TypeAlias = Callable[[models.Field], Field | None]
 
 _M = TypeVar("_M", bound=Model)
 _ParentM = TypeVar("_ParentM", bound=Model)
@@ -110,6 +110,8 @@ def modelform_factory(
 ) -> type[ModelForm[_M]]: ...
 
 _ModelFormT = TypeVar("_ModelFormT", bound=ModelForm[Any], default=ModelForm[_M])  # ONLY use together with _M
+_ModelFormSetT = TypeVar("_ModelFormSetT", bound=BaseModelFormSet[Any, Any])
+_InlineFormSetT = TypeVar("_InlineFormSetT", bound=BaseInlineFormSet[Any, Any, Any])
 
 class BaseModelFormSet(BaseFormSet[_ModelFormT], AltersData, Generic[_M, _ModelFormT]):
     model: type[_M] | None
@@ -126,7 +128,9 @@ class BaseModelFormSet(BaseFormSet[_ModelFormT], AltersData, Generic[_M, _ModelF
         queryset: QuerySet[_M] | None = None,
         *,
         initial: Sequence[dict[str, Any]] | None = None,
-        **kwargs: Any,
+        error_class: type[ErrorList] = ...,
+        form_kwargs: dict[str, Any] | None = None,
+        error_messages: Mapping[str, str] | None = None,
     ) -> None: ...
     @override
     def initial_form_count(self) -> int: ...
@@ -151,11 +155,12 @@ class BaseModelFormSet(BaseFormSet[_ModelFormT], AltersData, Generic[_M, _ModelF
     @override
     def add_fields(self, form: _ModelFormT, index: int | None) -> None: ...
 
+@overload
 def modelformset_factory(
     model: type[_M],
     form: type[_ModelFormT] = ...,
     formfield_callback: _FormFieldCallback | None = None,
-    formset: type[BaseModelFormSet[Any, Any]] = ...,
+    *,
     extra: int = 1,
     can_delete: bool = False,
     can_order: bool = False,
@@ -176,12 +181,65 @@ def modelformset_factory(
     renderer: BaseRenderer | None = None,
     edit_only: bool = False,
 ) -> type[BaseModelFormSet[_M, _ModelFormT]]: ...
+@overload
+def modelformset_factory(
+    model: type[Model],
+    form: type[ModelForm[Any]],
+    formfield_callback: _FormFieldCallback | None,
+    formset: type[_ModelFormSetT],
+    extra: int = 1,
+    can_delete: bool = False,
+    can_order: bool = False,
+    max_num: int | None = None,
+    fields: _Fields | None = None,
+    exclude: _Fields | None = None,
+    widgets: _Widgets | None = None,
+    validate_max: bool = False,
+    localized_fields: _Fields | None = None,
+    labels: _Labels | None = None,
+    help_texts: _HelpTexts | None = None,
+    error_messages: _ErrorMessages | None = None,
+    min_num: int | None = None,
+    validate_min: bool = False,
+    field_classes: Mapping[str, type[Field]] | None = None,
+    absolute_max: int | None = None,
+    can_delete_extra: bool = True,
+    renderer: BaseRenderer | None = None,
+    edit_only: bool = False,
+) -> type[_ModelFormSetT]: ...
+@overload
+def modelformset_factory(
+    model: type[Model],
+    form: type[ModelForm[Any]] = ...,
+    formfield_callback: _FormFieldCallback | None = None,
+    *,
+    formset: type[_ModelFormSetT],
+    extra: int = 1,
+    can_delete: bool = False,
+    can_order: bool = False,
+    max_num: int | None = None,
+    fields: _Fields | None = None,
+    exclude: _Fields | None = None,
+    widgets: _Widgets | None = None,
+    validate_max: bool = False,
+    localized_fields: _Fields | None = None,
+    labels: _Labels | None = None,
+    help_texts: _HelpTexts | None = None,
+    error_messages: _ErrorMessages | None = None,
+    min_num: int | None = None,
+    validate_min: bool = False,
+    field_classes: Mapping[str, type[Field]] | None = None,
+    absolute_max: int | None = None,
+    can_delete_extra: bool = True,
+    renderer: BaseRenderer | None = None,
+    edit_only: bool = False,
+) -> type[_ModelFormSetT]: ...
 
 class BaseInlineFormSet(BaseModelFormSet[_M, _ModelFormT], Generic[_M, _ParentM, _ModelFormT]):
     instance: _ParentM
     save_as_new: bool
     unique_fields: Collection[str]
-    fk: ForeignKey[Any, Any]  # set by inlineformset_set
+    fk: ForeignKey  # set by inlineformset_set
     def __init__(
         self,
         data: _DataT | None = None,
@@ -207,16 +265,17 @@ class BaseInlineFormSet(BaseModelFormSet[_M, _ModelFormT], Generic[_M, _ParentM,
 @overload
 def _get_foreign_key(
     parent_model: type[Model], model: type[Model], fk_name: str | None = None, can_fail: Literal[False] = ...
-) -> ForeignKey[Any, Any]: ...
+) -> ForeignKey: ...
 @overload
 def _get_foreign_key(
     parent_model: type[Model], model: type[Model], fk_name: str | None = None, can_fail: Literal[True] = ...
-) -> ForeignKey[Any, Any] | None: ...
+) -> ForeignKey | None: ...
+@overload
 def inlineformset_factory(
     parent_model: type[_ParentM],
     model: type[_M],
     form: type[_ModelFormT] = ...,
-    formset: type[BaseInlineFormSet[Any, Any, Any]] = ...,
+    *,
     fk_name: str | None = None,
     fields: _Fields | None = None,
     exclude: _Fields | None = None,
@@ -239,6 +298,63 @@ def inlineformset_factory(
     renderer: BaseRenderer | None = None,
     edit_only: bool = False,
 ) -> type[BaseInlineFormSet[_M, _ParentM, _ModelFormT]]: ...
+@overload
+def inlineformset_factory(
+    parent_model: type[Model],
+    model: type[Model],
+    form: type[ModelForm[Any]],
+    formset: type[_InlineFormSetT],
+    fk_name: str | None = None,
+    fields: _Fields | None = None,
+    exclude: _Fields | None = None,
+    extra: int = 3,
+    can_order: bool = False,
+    can_delete: bool = True,
+    max_num: int | None = None,
+    formfield_callback: _FormFieldCallback | None = None,
+    widgets: _Widgets | None = None,
+    validate_max: bool = False,
+    localized_fields: Sequence[str] | None = None,
+    labels: _Labels | None = None,
+    help_texts: _HelpTexts | None = None,
+    error_messages: _ErrorMessages | None = None,
+    min_num: int | None = None,
+    validate_min: bool = False,
+    field_classes: Mapping[str, type[Field]] | None = None,
+    absolute_max: int | None = None,
+    can_delete_extra: bool = True,
+    renderer: BaseRenderer | None = None,
+    edit_only: bool = False,
+) -> type[_InlineFormSetT]: ...
+@overload
+def inlineformset_factory(
+    parent_model: type[Model],
+    model: type[Model],
+    form: type[ModelForm[Any]] = ...,
+    *,
+    formset: type[_InlineFormSetT],
+    fk_name: str | None = None,
+    fields: _Fields | None = None,
+    exclude: _Fields | None = None,
+    extra: int = 3,
+    can_order: bool = False,
+    can_delete: bool = True,
+    max_num: int | None = None,
+    formfield_callback: _FormFieldCallback | None = None,
+    widgets: _Widgets | None = None,
+    validate_max: bool = False,
+    localized_fields: Sequence[str] | None = None,
+    labels: _Labels | None = None,
+    help_texts: _HelpTexts | None = None,
+    error_messages: _ErrorMessages | None = None,
+    min_num: int | None = None,
+    validate_min: bool = False,
+    field_classes: Mapping[str, type[Field]] | None = None,
+    absolute_max: int | None = None,
+    can_delete_extra: bool = True,
+    renderer: BaseRenderer | None = None,
+    edit_only: bool = False,
+) -> type[_InlineFormSetT]: ...
 
 class InlineForeignKeyField(Field):
     widget: _ClassLevelWidgetT

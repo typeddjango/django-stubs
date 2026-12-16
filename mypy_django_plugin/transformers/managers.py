@@ -18,16 +18,27 @@ from mypy.nodes import (
     TypeInfo,
 )
 from mypy.plugins.common import add_method_to_class
-from mypy.semanal_shared import has_placeholder
 from mypy.subtypes import find_member
-from mypy.types import AnyType, CallableType, Instance, ProperType, TypeOfAny, TypeType, UnionType, get_proper_type
+from mypy.types import (
+    AnyType,
+    CallableType,
+    Instance,
+    Overloaded,
+    ProperType,
+    TypeOfAny,
+    TypeType,
+    TypeVarType,
+    UnionType,
+    get_proper_type,
+)
 from mypy.types import Type as MypyType
+from mypy.typevars import fill_typevars_with_any
 
 from mypy_django_plugin.lib import fullnames, helpers
 
 if TYPE_CHECKING:
     from mypy.checker import TypeChecker
-    from mypy.plugin import AttributeContext, ClassDefContext, DynamicClassDefContext
+    from mypy.plugin import AttributeContext, ClassDefContext, DynamicClassDefContext, FunctionContext, MethodContext
     from mypy.semanal import SemanticAnalyzer
 
 MANAGER_METHODS_RETURNING_QUERYSET: Final = frozenset(
@@ -88,12 +99,16 @@ def get_method_type_from_dynamic_manager(
     # For methods on the manager that return a queryset we need to override the
     # return type to be the actual queryset class, not the base QuerySet that's
     # used by the typing stubs.
-    if method_name in MANAGER_METHODS_RETURNING_QUERYSET and isinstance(
-        (method_proper_type := get_proper_type(method_type)), CallableType
-    ):
-        method_type = method_proper_type.copy_modified(ret_type=queryset_instance)
+    if method_name in MANAGER_METHODS_RETURNING_QUERYSET:
+        method_proper_type = get_proper_type(method_type)
+        if isinstance(method_proper_type, CallableType):
+            method_type = method_proper_type.copy_modified(ret_type=queryset_instance)
+        elif isinstance(method_proper_type, Overloaded):
+            method_type = Overloaded(
+                [item.copy_modified(ret_type=queryset_instance) for item in method_proper_type.items]
+            )
 
-    return get_proper_type(method_type) if method_type is not None else None
+    return get_proper_type(method_type)
 
 
 def _get_funcdef_type(definition: Node | None) -> ProperType | None:
@@ -145,6 +160,40 @@ def resolve_manager_method(ctx: AttributeContext) -> MypyType:
     return AnyType(TypeOfAny.from_error)
 
 
+def refine_related_manager(ctx: MethodContext) -> MypyType:
+    """
+    Like Django, build the `RelatedManager` (reverse foreign key) or `ManyRelatedManager` (many-to-many)
+    returned by a related descriptor's `__get__` from the related model's default manager.
+
+    Only the `__get__` overload for access on a model instance returns a manager,
+    access on the class returns the descriptor itself and is left as is.
+    """
+    manager = get_proper_type(ctx.default_return_type)
+    if not (
+        isinstance(manager, Instance)
+        and manager.args
+        and isinstance(to := get_proper_type(manager.args[0]), Instance)
+        and helpers.is_model_type(to.type)
+    ):
+        return ctx.default_return_type
+
+    api = helpers.get_typechecker_api(ctx)
+    if manager.type.fullname == fullnames.RELATED_MANAGER_CLASS:
+        info = helpers.get_reverse_manager_info(api, to.type, derived_from="_default_manager")
+        args: list[MypyType] = []
+    elif (
+        manager.type.fullname == fullnames.MANY_RELATED_MANAGER
+        and len(manager.args) >= 2
+        and isinstance(through := get_proper_type(manager.args[1]), Instance)
+        and helpers.is_model_type(through.type)
+    ):
+        info = helpers.get_many_to_many_manager_info(api, to=to.type, derived_from="_default_manager")
+        args = [through]
+    else:
+        return ctx.default_return_type
+    return ctx.default_return_type if info is None else Instance(info, args)
+
+
 def create_new_manager_class_from_from_queryset_method(ctx: DynamicClassDefContext) -> None:
     """
     Insert a new manager class node for a: '<Name> = <Manager>.from_queryset(<QuerySet>)'.
@@ -182,7 +231,7 @@ def register_dynamically_created_manager(fullname: str, manager_name: str, manag
     # The `__module__` value of the manager type created by Django's
     # `.from_queryset` is `django.db.models.manager`. But we put new type(s) in the
     # module currently being processed, so we'll map those together through metadata.
-    runtime_fullname = ".".join(["django.db.models.manager", manager_name])
+    runtime_fullname = f"django.db.models.manager.{manager_name}"
     manager_base.metadata["from_queryset_managers"][runtime_fullname] = fullname
 
 
@@ -199,7 +248,7 @@ def create_manager_info_from_from_queryset_call(
         or not isinstance(call_expr.callee.expr, RefExpr)
         or not isinstance(call_expr.callee.expr.node, TypeInfo)
         or not call_expr.callee.expr.node.has_base(fullnames.BASE_MANAGER_CLASS_FULLNAME)
-        or not call_expr.callee.name == "from_queryset"
+        or call_expr.callee.name != "from_queryset"
         # Check that the call has one or two arguments and that the first is a
         # QuerySet subclass
         or not 1 <= len(call_expr.args) <= 2
@@ -215,6 +264,11 @@ def create_manager_info_from_from_queryset_call(
         # passed_queryset.name is available. But it should be analyzed again,
         # so this isn't a problem.
         return None  # type: ignore[unreachable]
+
+    if not api.final_iteration and helpers.has_placeholder_type_vars(queryset_info):
+        # Let the queryset's `as_manager` hook, which defers on the same condition, create the manager first,
+        # it subclasses the parent queryset's manager so `as_manager` overrides stay compatible.
+        return None
 
     if len(call_expr.args) == 2 and isinstance(call_expr.args[1], StrExpr):
         manager_name = call_expr.args[1].value
@@ -266,7 +320,7 @@ def create_manager_class(
     api: SemanticAnalyzer, base_manager_info: TypeInfo, name: str, line: int, with_unique_name: bool
 ) -> TypeInfo:
     # If any of the type vars are undefined we need to defer. This is handled by the caller
-    if any(has_placeholder(type_var) for type_var in base_manager_info.defn.type_vars):
+    if helpers.has_placeholder_type_vars(base_manager_info):
         raise helpers.IncompleteDefnException
 
     return helpers.build_reparametrized_subclass(
@@ -284,6 +338,15 @@ def populate_manager_from_queryset(manager_info: TypeInfo, queryset_info: TypeIn
     # that QuerySet class
     django_metadata = helpers.get_django_metadata(manager_info)
     django_metadata["from_queryset_manager"] = queryset_info.fullname
+
+    # Default the queryset type var to the queryset the manager is built from, so a bare
+    # `ManagerFromMyQuerySet[MyModel]` fills in as `ManagerFromMyQuerySet[MyModel, MyQuerySet[MyModel, MyModel]]`.
+    # Only for the `[_T_co, _QS_co]` layout inherited from `Manager`, a user-generic manager keeps its own defaults.
+    if len(manager_info.defn.type_vars) == 2:
+        model_type_var, queryset_type_var = manager_info.defn.type_vars
+        if isinstance(queryset_type_var, TypeVarType):
+            queryset_default = Instance(queryset_info, [model_type_var] * len(queryset_info.type_vars))
+            manager_info.defn.type_vars = [model_type_var, queryset_type_var.copy_modified(default=queryset_default)]
 
     # We collect and mark up all methods before django.db.models.query.QuerySet as class members
     for class_mro_info in queryset_info.mro:
@@ -386,7 +449,7 @@ def add_as_manager_to_queryset_class(ctx: ClassDefContext) -> None:
 
     # If any of the queryset's type vars have unresolved bounds (placeholders),
     # defer to avoid generating methods with unresolved types that crash mypy.
-    if any(has_placeholder(tv) for tv in queryset_info.defn.type_vars):
+    if helpers.has_placeholder_type_vars(queryset_info):
         return _defer()
 
     existing_as_manager = queryset_info.names.get("as_manager")
@@ -459,155 +522,34 @@ def add_as_manager_to_queryset_class(ctx: ClassDefContext) -> None:
         ctx.cls,
         "as_manager",
         args=[],
-        return_type=Instance(new_manager_info, [AnyType(TypeOfAny.from_omitted_generics)]),
+        return_type=fill_typevars_with_any(new_manager_info),
         is_classmethod=True,
     )
 
 
-def _is_omitted_generic(arg: MypyType) -> bool:
-    """True if ``arg`` is the ``Any`` mypy substitutes for an unparametrized generic."""
-    proper_arg = get_proper_type(arg)
-    return isinstance(proper_arg, AnyType) and proper_arg.type_of_any is TypeOfAny.from_omitted_generics
-
-
-def reparametrize_generic_class(
-    ctx: ClassDefContext,
-    base_class_fullname: str,
-    *,
-    bind_explicit_args: bool = False,
-) -> None:
+def determine_proper_manager_type(ctx: FunctionContext) -> MypyType:
     """
-    Add implicit generics to classes that are defined without generic.
+    Fill the manager TypeVar on instantiation using the enclosing class.
+    For example:
 
-    When ``bind_explicit_args`` is True, also reparametrize partially or
-    fully-explicit parametrizations by binding each explicit arg as both
-    the bound and the PEP 696 default of a synthesized covariant TypeVar.
+        class MyModel(Model):
+            objects = MyManager()
 
-    Note that this does not happen if mypy is run with disallow_any_generics = True,
-    as not specifying the generic type is then considered an error.
+    Is interpreted as:
+
+        class MyModel(Model):
+            objects: MyManager[MyModel] = MyManager()
     """
-    if ctx.api.options.disallow_any_generics:
-        # Let mypy's own "missing type arguments" error stand rather than silently reparametrize.
-        return
+    default_return_type = get_proper_type(ctx.default_return_type)
+    assert isinstance(default_return_type, Instance)
 
-    class_info = ctx.api.lookup_fully_qualified_or_none(ctx.cls.fullname)
-    if class_info is None or class_info.node is None:
-        return
-    assert isinstance(class_info.node, TypeInfo)
+    outer_model_info = helpers.get_typechecker_api(ctx).scope.active_class()
+    if (
+        outer_model_info is None
+        or not helpers.is_model_type(outer_model_info)
+        or outer_model_info.self_type is None
+        or not default_return_type.type.is_generic()
+    ):
+        return default_return_type
 
-    if class_info.node.type_vars:
-        # We've already been here or the class is already declared with generic types
-        return
-
-    parent_class = next(
-        (base for base in class_info.node.bases if base.type.has_base(base_class_fullname)),
-        None,
-    )
-    if parent_class is None or not parent_class.args:
-        return
-
-    # Bind explicit args only when the direct parent is the canonical base class
-    is_direct_parent = parent_class.type.fullname == base_class_fullname
-    if not (bind_explicit_args and is_direct_parent):
-        if not _is_omitted_generic(parent_class.args[0]):
-            return
-        type_vars = list(parent_class.type.defn.type_vars)
-    else:
-        type_vars = []
-        for type_var, parent_type_var in zip(parent_class.type.defn.type_vars, parent_class.args, strict=True):
-            if _is_omitted_generic(parent_type_var):
-                # Arg was omitted -- reuse the parent's TypeVar so its existing
-                # PEP 696 default (e.g. ``_Row = TypeVar(default=_Model)``) is preserved.
-                type_vars.append(type_var)
-            else:
-                # Arg was supplied explicitly -- synthesize a TypeVar bounded by the
-                # user's arg so the subclass stays effectively concrete in user-facing
-                # contexts (defaults + bound + covariance) while still being generic
-                # enough for the plugin to flow annotation row types through.
-                type_vars.append(
-                    type_var.copy_modified(
-                        id=type_var.id,
-                        upper_bound=parent_type_var,
-                        default=parent_type_var,
-                    )
-                )
-
-    # If we end up with placeholders we need to defer so the placeholders are
-    # resolved in a future iteration
-    if any(has_placeholder(type_var) for type_var in type_vars):
-        if not ctx.api.final_iteration:
-            ctx.api.defer()
-        else:
-            return
-
-    parent_class.args = tuple(type_vars)
-    class_info.node.defn.type_vars = type_vars
-    class_info.node.add_type_vars()
-
-
-def reparametrize_any_queryset_hook(ctx: ClassDefContext) -> None:
-    """
-    Add implicit generics to QuerySet subclasses that are defined without generic.
-    This is required for `.annotate` / `.values` call to update the typevars accordingly.
-
-    Eg.
-
-        class MyQuerySet(models.QuerySet): ...
-
-    is interpreted as:
-
-        _Model = TypeVar('_Model', bound=Model, covariant=True)
-        _Row = TypeVar('_Row', covariant=True, default=_Model)
-        class MyQuerySet(models.QuerySet[_Model, _Row]): ...
-
-    And
-
-        class BookQuerySet(models.QuerySet["Book"]): ...
-
-    is interpreted as:
-
-        _Model = TypeVar('_Model', bound=Book, covariant=True, default=Book)
-        _Row = TypeVar('_Row', bound=Book, covariant=True, default=Book)
-        class BookQuerySet(models.QuerySet[_Model, _Row]): ...
-
-    Note that this does not happen if mypy is run with disallow_any_generics = True,
-    as not specifying the generic type is then considered an error.
-    """
-    reparametrize_generic_class(ctx, fullnames.QUERYSET_CLASS_FULLNAME, bind_explicit_args=True)
-
-
-def reparametrize_any_manager_hook(ctx: ClassDefContext) -> None:
-    """
-    Add implicit generics to manager classes that are defined without generic.
-
-    Eg.
-
-        class MyManager(models.Manager): ...
-
-    is interpreted as:
-
-        _T = TypeVar('_T', covariant=True)
-        class MyManager(models.Manager[_T]): ...
-
-    Note that this does not happen if mypy is run with disallow_any_generics = True,
-    as not specifying the generic type is then considered an error.
-    """
-    reparametrize_generic_class(ctx, fullnames.BASE_MANAGER_CLASS_FULLNAME)
-
-
-def reparametrize_any_field_hook(ctx: ClassDefContext) -> None:
-    """
-    Add implicit generics to Field subclasses that omit the parent's TypeVars.
-
-    Eg.
-
-        class HTMLField(models.TextField): ...
-
-    is interpreted as:
-
-        class HTMLField(models.TextField[_ST_Text, _GT_Text]): ...
-
-    Without this, mypy treats `HTMLField` as non-Generic and the set/get args
-    assigned by the field function hook don't propagate through `__get__`.
-    """
-    reparametrize_generic_class(ctx, fullnames.FIELD_FULLNAME)
+    return helpers.fill_instance(default_return_type.type, [outer_model_info.self_type])

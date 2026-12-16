@@ -42,7 +42,7 @@ def typecheck_queryset_filter(ctx: MethodContext, django_context: DjangoContext)
         if isinstance(provided_type, Instance) and helpers.has_any_of_bases(
             provided_type.type, (fullnames.MANAGER_CLASS_FULLNAME, fullnames.QUERYSET_CLASS_FULLNAME)
         ):
-            return ctx.default_return_type
+            continue
 
         helpers.check_types_compatible(
             ctx,
@@ -72,7 +72,7 @@ def _typecheck_defaults_kwarg(
         return
 
     api = helpers.get_typechecker_api(ctx)
-    expected_types = django_context.get_expected_types(api, django_model.cls, method="create")
+    expected_types = django_context.get_expected_types(api, django_model.cls, ctx.context, method="create")
     model_name = django_model.cls.__name__
 
     for idx in defaults_positions:

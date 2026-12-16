@@ -1,7 +1,8 @@
 from collections.abc import Callable, Iterator
 from types import TracebackType
-from typing import IO, AnyStr, Self, type_check_only
+from typing import IO, AnyStr, Self, overload, type_check_only
 
+from _typeshed import ReadableBuffer
 from django.core.files.utils import FileProxyMixin
 from django.utils.functional import cached_property
 from typing_extensions import override
@@ -54,7 +55,10 @@ class ContentFile(File[AnyStr]):
     def open(self, mode: str | None = None) -> Self: ...  # type: ignore[override]
     @override
     def close(self) -> None: ...
+    @overload
     @override
+    def write(self: ContentFile[bytes], data: ReadableBuffer) -> int: ...
+    @overload
     def write(self, data: AnyStr) -> int: ...
 
 def endswith_cr(line: bytes | str) -> bool: ...

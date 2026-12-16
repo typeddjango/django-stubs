@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, assert_type
+from typing import TYPE_CHECKING, Generic, assert_type
 
 from django.db import models
-from typing_extensions import override
+from typing_extensions import TypeVar, override
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -23,6 +23,9 @@ class OtherModel(models.Model):
 
 # Override with QuerySet[Model] — valid
 class OverrideWithModel(models.Model):
+    class Meta:
+        app_label = "myapp"
+
     @override
     def refresh_from_db(
         self,
@@ -30,9 +33,6 @@ class OverrideWithModel(models.Model):
         fields: Iterable[str] | None = None,
         from_queryset: QuerySet[models.Model] | None = None,
     ) -> None: ...
-
-    class Meta:
-        app_label = "myapp"
 
 
 def test_correct_queryset(m: MyModel, qs: QuerySet[MyModel]) -> None:
@@ -42,3 +42,24 @@ def test_correct_queryset(m: MyModel, qs: QuerySet[MyModel]) -> None:
 
 def test_wrong_queryset(m: MyModel, qs: QuerySet[OtherModel]) -> None:
     m.refresh_from_db(from_queryset=qs)  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]  # pyrefly: ignore[bad-argument-type]
+
+
+def test_meta_model(m: MyModel) -> None:
+    assert_type(MyModel._meta.model, type[MyModel])
+    assert_type(m._meta.model, type[MyModel])
+
+
+def test_is_pk_set(m: MyModel) -> None:
+    assert_type(m._is_pk_set(), bool)
+    assert_type(m._is_pk_set(m._meta), bool)
+
+
+_T = TypeVar("_T", bound=models.Model)
+
+
+class GenericPkChecker(Generic[_T]):
+    def check(self, m: _T) -> None:
+        assert_type(m._is_pk_set(m._meta), bool)
+
+
+assert_type(GenericPkChecker[MyModel]().check(MyModel()), None)

@@ -1,16 +1,3 @@
--   case: test_meta_nested_class_allows_subclassing_in_multiple_inheritance
-    main: |
-        from typing import Any
-        from django.db import models
-        class Mixin1(models.Model):
-            class Meta:
-                abstract = True
-        class Mixin2(models.Model):
-            class Meta:
-                abstract = True
-        class User(Mixin1, Mixin2):
-            pass
-
 -   case: test_inheritance_from_abstract_model_does_not_fail_if_field_with_id_exists
     main: |
         from django.db import models

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+import sys
+from typing import TYPE_CHECKING, Any, assert_type
 
 from django.contrib import admin, messages
 from django.contrib.admin.sites import AdminSite
@@ -84,7 +85,7 @@ class FullModelAdmin(admin.ModelAdmin[FullAdminModel]):
     delete_selected_confirmation_template = "template"
     object_history_template = "template"
     popup_response_template = "template"
-    actions = (full_admin_action, "a_method_action")  # pyrefly: ignore[bad-assignment]
+    actions = (full_admin_action, "a_method_action")  # pyrefly: ignore[bad-assignment]  # ty: ignore[invalid-assignment]
     actions_on_top = True
     actions_on_bottom = False
     actions_selection_counter = True
@@ -128,26 +129,26 @@ class FieldsetWorkaroundAdmin(admin.ModelAdmin[Any]):
 
 class ViewOnSiteCallableAdmin(admin.ModelAdmin[Any]):
     @override
-    def view_on_site(self, obj: ViewOnSiteCallableAdmin) -> str:  # pyright: ignore[reportIncompatibleVariableOverride]  # pyrefly: ignore[bad-override-mutable-attribute]
+    def view_on_site(self, obj: ViewOnSiteCallableAdmin) -> str:  # pyright: ignore[reportIncompatibleVariableOverride]  # pyrefly: ignore[bad-override-mutable-attribute]  # ty: ignore[incompatible-mutable-override]
         return "http://example.org"
 
 
 class MissingFieldsetFieldsAdmin(admin.ModelAdmin[Any]):
-    fieldsets = [
-        (None, {}),  # type: ignore[typeddict-item]  # pyright: ignore[reportAssignmentType]  # pyrefly: ignore[bad-typed-dict-key]
+    fieldsets = [  # ty: ignore[invalid-assignment]
+        (None, {}),  # type: ignore[typeddict-item]  # pyright: ignore[reportAssignmentType]  # pyrefly: ignore[bad-typed-dict-key]  # ty: ignore[missing-typed-dict-key]
     ]
 
 
 class InvalidRadioFieldsValueAdmin(admin.ModelAdmin[Any]):
-    radio_fields = {"some_field": 0}  # type: ignore[dict-item]  # pyright: ignore[reportAssignmentType]  # pyrefly: ignore[bad-assignment]
+    radio_fields = {"some_field": 0}  # type: ignore[dict-item]  # pyright: ignore[reportAssignmentType]  # pyrefly: ignore[bad-assignment]  # ty: ignore[invalid-assignment]
 
 
 class InvalidRadioFieldsKeyAdmin(admin.ModelAdmin[Any]):
-    radio_fields = {1: admin.VERTICAL}  # type: ignore[dict-item]  # pyright: ignore[reportAssignmentType]  # pyrefly: ignore[bad-assignment]
+    radio_fields = {1: admin.VERTICAL}  # type: ignore[dict-item]  # pyright: ignore[reportAssignmentType]  # pyrefly: ignore[bad-assignment]  # ty: ignore[invalid-assignment]
 
 
 class InvalidFormfieldOverridesAdmin(admin.ModelAdmin[Any]):
-    formfield_overrides = {
+    formfield_overrides = {  # ty: ignore[invalid-assignment]
         "not a field": {  # type: ignore[dict-item]  # pyright: ignore[reportAssignmentType]  # pyrefly: ignore[bad-assignment]
             "widget": Textarea,
         }
@@ -162,7 +163,7 @@ def invalid_action(modeladmin: None) -> None:
 
 
 class InvalidActionSignatureAdmin(admin.ModelAdmin[InvalidActionSignatureModel]):
-    actions = [invalid_action]  # type: ignore[list-item]  # pyright: ignore[reportAssignmentType]  # pyrefly: ignore[bad-assignment]
+    actions = [invalid_action]  # type: ignore[list-item]  # pyright: ignore[reportAssignmentType]  # pyrefly: ignore[bad-assignment]  # ty: ignore[invalid-assignment]
 
 
 class InvalidGenericModel(models.Model):
@@ -170,7 +171,7 @@ class InvalidGenericModel(models.Model):
 
 
 class InvalidGenericModelAdmin(admin.ModelAdmin[InvalidGenericModel]):
-    model = int  # type: ignore[assignment]  # pyright: ignore[reportAssignmentType]  # pyrefly: ignore[bad-assignment]
+    model = int  # type: ignore[assignment]  # pyright: ignore[reportAssignmentType]  # pyrefly: ignore[bad-assignment]  # ty: ignore[invalid-assignment]
 
 
 class InlineParentModel(models.Model):
@@ -178,7 +179,7 @@ class InlineParentModel(models.Model):
 
 
 class InlineChildModel(models.Model):
-    parent = models.ForeignKey(InlineParentModel, on_delete=models.CASCADE)  # pyright: ignore[reportUnknownVariableType]
+    parent = models.ForeignKey(InlineParentModel, on_delete=models.CASCADE)
 
 
 class ParentObjInline(admin.StackedInline[InlineChildModel, InlineParentModel]):
@@ -223,4 +224,32 @@ class ActionAdmin(admin.ModelAdmin[ValidActionModel]):
 
     # Normally a method would be passed by name as a string, but defining `actions` after the
     # method makes it possible to ensure that it is typed correctly.
-    actions = [valid_action_function, valid_action_method]
+    actions = [valid_action_function, valid_action_method]  # ty: ignore[invalid-assignment]
+
+
+def save_form_returns_the_admin_model(
+    model_admin: FullModelAdmin, request: HttpRequest, form: FullAdminModelForm
+) -> None:
+    assert_type(model_admin.save_form(request, form, True), FullAdminModel)
+
+
+# `Action` and `action_location` are Django 6.0+, which requires Python 3.12
+if sys.version_info >= (3, 12):
+
+    class OverrideActionsAdmin(admin.ModelAdmin[ValidActionModel]):
+        @admin.action(description="Archive")
+        def archive(self, request: HttpRequest, queryset: QuerySet[ValidActionModel]) -> None: ...
+
+        @override
+        def get_actions(
+            self, request: HttpRequest, action_location: admin.ActionLocation = admin.ActionLocation.CHANGE_LIST
+        ) -> dict[str, admin.Action]:
+            actions = super().get_actions(request, action_location)
+            actions["archive"] = admin.Action(
+                func=OverrideActionsAdmin.archive,
+                name="archive",
+                description="Archive",
+                plural_description="Archive",
+                locations=[action_location],
+            )
+            return actions

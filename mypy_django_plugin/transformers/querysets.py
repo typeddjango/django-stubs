@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal
+from collections import defaultdict
+from typing import TYPE_CHECKING, Final, Literal
 
 from django.core.exceptions import FieldDoesNotExist, FieldError
 from django.db.models.constants import LOOKUP_SEP
@@ -14,11 +15,13 @@ from django.db.models.fields.related_descriptors import (
 from django.db.models.fields.reverse_related import ForeignObjectRel
 from django.db.models.sql.query import Query
 from mypy.errorcodes import NO_REDEF
+from mypy.maptype import map_instance_to_supertype
 from mypy.nodes import (
     ARG_NAMED,
     ARG_NAMED_OPT,
     ARG_POS,
     ARG_STAR,
+    ARG_STAR2,
     CallExpr,
     Decorator,
     Expression,
@@ -26,8 +29,11 @@ from mypy.nodes import (
     SetExpr,
     StrExpr,
     TupleExpr,
+    TypeInfo,
     Var,
 )
+from mypy.subtypes import is_subtype
+from mypy.typeops import make_simplified_union
 from mypy.types import (
     AnyType,
     CallableType,
@@ -56,38 +62,12 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from django.db.models.base import Model
+    from django.db.models.fields import Field
     from mypy.checker import TypeChecker
+    from mypy.nodes import Context
     from mypy.plugin import FunctionContext, MethodContext
 
     from mypy_django_plugin.lib.helpers import DjangoModel
-
-
-def determine_proper_manager_type(ctx: FunctionContext) -> MypyType:
-    """
-    Fill the manager TypeVar on instantiation using the enclosing class.
-    For example:
-
-        class MyModel(Model):
-            objects = MyManager()
-
-    Is interpreted as:
-
-        class MyModel(Model):
-            objects: MyManager[MyModel] = MyManager()
-    """
-    default_return_type = get_proper_type(ctx.default_return_type)
-    assert isinstance(default_return_type, Instance)
-
-    outer_model_info = helpers.get_typechecker_api(ctx).scope.active_class()
-    if (
-        outer_model_info is None
-        or not helpers.is_model_type(outer_model_info)
-        or outer_model_info.self_type is None
-        or not default_return_type.type.is_generic()
-    ):
-        return default_return_type
-
-    return default_return_type.copy_modified(args=[outer_model_info.self_type])
 
 
 def get_field_type_from_lookup(
@@ -95,7 +75,6 @@ def get_field_type_from_lookup(
     django_context: DjangoContext,
     model_cls: type[Model],
     *,
-    method: str,
     lookup: str,
     silent_on_error: bool = False,
 ) -> MypyType | None:
@@ -110,15 +89,23 @@ def get_field_type_from_lookup(
 
     if lookup_field is None:
         return AnyType(TypeOfAny.implementation_artifact)
-    if (isinstance(lookup_field, RelatedField) and lookup_field.column == lookup) or isinstance(
-        lookup_field, ForeignObjectRel
-    ):
+    if isinstance(lookup_field, RelatedField | ForeignObjectRel):
         model_cls = django_context.get_field_related_model_cls(lookup_field)
         lookup_field = django_context.get_primary_key_field(model_cls)
 
     api = helpers.get_typechecker_api(ctx)
     model_info = helpers.lookup_class_typeinfo(api, model_cls)
-    return django_context.get_field_get_type(api, model_info, lookup_field, method=method)
+    return _get_column_type(api, ctx.context, model_info, lookup_field)
+
+
+def _get_column_type(api: TypeChecker, context: Context, model_info: TypeInfo | None, field: Field) -> MypyType:
+    # `values()` returns the field's `_GT`, which attribute access can wrap, like `FileField` in a `FieldFile`.
+    field_sym = model_info.get(field.attname) if model_info is not None else None
+    if field_sym is not None and isinstance(field_sym.node, Var):
+        field_type = get_proper_type(field_sym.node.type)
+        if isinstance(field_type, Instance) and (type_args := helpers.get_field_type_args(field_type)) is not None:
+            return type_args.get
+    return helpers.get_field_get_type(api, context, model_info, field.attname)
 
 
 def get_values_list_row_type(
@@ -139,18 +126,13 @@ def get_values_list_row_type(
     if len(field_lookups) == 0:
         if flat:
             primary_key_field = django_context.get_primary_key_field(model_cls)
-            lookup_type = get_field_type_from_lookup(
-                ctx, django_context, model_cls, lookup=primary_key_field.attname, method="values_list"
-            )
+            lookup_type = get_field_type_from_lookup(ctx, django_context, model_cls, lookup=primary_key_field.attname)
             assert lookup_type is not None
             return lookup_type
         if named:
             column_types: dict[str, MypyType] = {}
             for field in django_context.get_model_fields(model_cls):
-                column_type = django_context.get_field_get_type(
-                    typechecker_api, model_info, field, method="values_list"
-                )
-                column_types[field.attname] = column_type
+                column_types[field.attname] = _get_column_type(typechecker_api, ctx.context, model_info, field)
             column_types.update(annotation_types)
             return helpers.make_oneoff_named_tuple(typechecker_api, "Row", column_types)
         # flat=False, named=False, all fields
@@ -175,7 +157,6 @@ def get_values_list_row_type(
             django_context,
             model_cls,
             lookup=field_lookup,
-            method="values_list",
             silent_on_error=bool(annotation_types),
         )
         if lookup_field_type is None:
@@ -197,6 +178,37 @@ def get_values_list_row_type(
         row_type = helpers.make_tuple(typechecker_api, resolved_column_types)
 
     return row_type
+
+
+def _mro_base(instance: Instance, fullname: str) -> TypeInfo | None:
+    return next((base for base in instance.type.mro if base.fullname == fullname), None)
+
+
+def _queryset_subclass_with_row(ctx: MethodContext, row: MypyType) -> Instance | None:
+    """
+    Rebuild the receiver's custom queryset with another row type, e.g. `MyQS[_M, _Row]` -> `MyQS[Book, Row]`.
+    The stubs can't express it: https://github.com/python/typing/issues/548
+    """
+    qs: ProperType = ctx.type
+    if isinstance(qs, Instance) and (manager_info := _mro_base(qs, fullnames.BASE_MANAGER_CLASS_FULLNAME)):
+        qs = get_proper_type(map_instance_to_supertype(qs, manager_info).args[1])
+    if not isinstance(qs, Instance) or not (queryset_info := _mro_base(qs, fullnames.QUERYSET_CLASS_FULLNAME)):
+        return None
+
+    # Which of the subclass's own type vars fills the `QuerySet` row slot?
+    own_type_vars = qs.type.defn.type_vars
+    model_var, row_var = map(
+        get_proper_type, map_instance_to_supertype(Instance(qs.type, own_type_vars), queryset_info).args
+    )
+    if (
+        not isinstance(row_var, TypeVarType)
+        or row_var == model_var  # `QuerySet[_M]`: the row slot defaults to the model type var
+        or not is_subtype(row, row_var.upper_bound)  # `QuerySet["Book"]`: the plugin bounds the row slot to `Book`
+    ):
+        return None
+    return qs.copy_modified(
+        args=[row if tv.id == row_var.id else arg for tv, arg in zip(own_type_vars, qs.args, strict=True)]
+    )
 
 
 def extract_proper_type_queryset_values_list(ctx: MethodContext, django_context: DjangoContext) -> MypyType:
@@ -224,7 +236,9 @@ def extract_proper_type_queryset_values_list(ctx: MethodContext, django_context:
         flat=flat,
         named=named,
     )
-    ret = default_return_type.copy_modified(args=[django_model.typ, row_type])
+    ret = _queryset_subclass_with_row(ctx, row_type) or default_return_type.copy_modified(
+        args=[django_model.typ, row_type]
+    )
     if not named and (field_lookups := resolve_field_lookups(ctx.args[0], django_context)):
         # For non-named values_list, the row type does not encode column names.
         # Attach selected field names to the returned QuerySet instance so that
@@ -256,33 +270,18 @@ def _aggregate_default_alias(expr: Expression, expr_type: MypyType) -> str | Non
             return None
         source = arg
     # TODO: consider switching to `helpers.resolve_string_attribute_value` once
-    # `gather_kwargs` threads `django_context` through — that would also handle
+    # `gather_expression_types` threads `django_context` through — that would also handle
     # `Count(NAME_CONST)` and `Count(settings.X)`.
     if not isinstance(source, StrExpr):
         return None
     return f"{source.value}__{proper.type.name.lower()}"
 
 
-def gather_kwargs(ctx: MethodContext) -> dict[str, MypyType] | None:
-    kwargs: dict[str, MypyType] = {}
-    named = (ARG_NAMED, ARG_NAMED_OPT)
-    for slot in zip(ctx.arg_kinds, ctx.arg_types, ctx.arg_names, ctx.args, strict=False):
-        for kind, arg_type, name, arg in zip(*slot, strict=False):
-            if kind in named:
-                assert name is not None
-                kwargs[name] = arg_type
-            elif kind == ARG_POS:
-                alias = _aggregate_default_alias(arg, arg_type)
-                if alias is not None:
-                    kwargs[alias] = arg_type
-    return kwargs
-
-
 def reparameterize_func_output_field(ctx: FunctionContext) -> MypyType:
-    """Reparameterize Func[_OutputField] from the output_field argument.
+    """Reparameterize Func[_OutputField_co] from the output_field argument.
 
     When a generic Func subclass like Substr is nested directly inside a call with
-    **kwargs: Any (e.g., QuerySet.annotate()), mypy infers _OutputField=Any because
+    **kwargs: Any (e.g., QuerySet.annotate()), mypy infers _OutputField_co=Any because
     the target type is unconstrained. This hook corrects the return type by extracting
     the actual output_field argument type.
     """
@@ -320,7 +319,7 @@ def _resolve_output_field_type(expr_type: MypyType) -> MypyType | None:
         return None
 
     # First, check generic type args for Field subclasses.
-    # This supports the Generic[_OutputField] pattern (e.g., Subquery[IntegerField], Substr[BinaryField]).
+    # This supports the Generic[_OutputField_co] pattern (e.g., Subquery[IntegerField], Substr[BinaryField]).
     # Generic args take priority over ClassVar so that explicit type params override defaults.
     for arg in proper.args:
         arg_proper = get_proper_type(arg)
@@ -345,56 +344,74 @@ def _resolve_output_field_type(expr_type: MypyType) -> MypyType | None:
             field_type = get_proper_type(func_type.ret_type)
 
     if isinstance(field_type, Instance):
-        result = helpers.get_private_descriptor_type(field_type.type, "_pyi_private_get_type", is_nullable=False)
-        if not isinstance(get_proper_type(result), AnyType):
-            return result
+        type_args = helpers.get_field_type_args(field_type)
+        if type_args is not None and not isinstance(type_args.get, AnyType):
+            return type_args.get
 
     return None
 
 
-def gather_expression_types(ctx: MethodContext) -> dict[str, MypyType]:
-    kwargs = gather_kwargs(ctx)
-    if not kwargs:
-        return {}
+def _resolve_expression_type(expr_type: MypyType) -> MypyType:
+    """Try to resolve the output_field type for the expression. For expressions
+    with a static ClassVar output_field (e.g. Count → IntegerField → int),
+    we can infer the concrete Python type. Otherwise, fall back to Any.
 
-    # Try to resolve the output_field type for each expression. For expressions
-    # with a static ClassVar output_field (e.g. Count → IntegerField → int),
-    # we can infer the concrete Python type. Otherwise, fall back to Any.
-    #
-    # NOTE: It's important that we use 'special_form' for 'Any' as otherwise we can
-    # get stuck with mypy interpreting an overload ambiguity towards the
-    # overloaded 'Field.__get__' method when its 'model' argument gets matched. This
-    # is because the model argument gets matched with a model subclass that is
-    # parametrized with a type that contains the 'Any' below and then mypy runs in
-    # to a (false?) ambiguity, due to 'Any', and can't decide what overload/return
-    # type to select
-    #
-    # Example:
-    #   class MyModel(models.Model):
-    #       field = models.CharField()
-    #
-    #   # Our plugin auto generates the following subclass
-    #   class MyModel_WithAnnotations(MyModel, django_stubs_ext.Annotations[_Annotations]):
-    #       ...
-    #   # Assume
-    #   x = MyModel.objects.annotate(foo=F("id")).get()
-    #   reveal_type(x)  # MyModel_WithAnnotations[TypedDict({"foo": Any})]
-    #   # Then, on an attribute access of 'field' like
-    #   reveal_type(x.field)
-    #
-    # Now 'CharField.__get__', which is overloaded, is passed 'x' as the 'model'
-    # argument and mypy consider it ambiguous to decide which overload method to
-    # select due to the 'Any' in 'TypedDict({"foo": Any})'. But if we specify the
-    # 'Any' as 'TypeOfAny.special_form' mypy doesn't consider the model instance to
-    # contain 'Any' and the ambiguity goes away.
-    result: dict[str, MypyType] = {}
-    for name, expr_type in kwargs.items():
-        resolved = _resolve_output_field_type(expr_type)
-        if resolved is not None and not isinstance(get_proper_type(resolved), AnyType):
-            result[name] = resolved
-        else:
-            result[name] = AnyType(TypeOfAny.special_form)
-    return result
+    NOTE: It's important that we use 'special_form' for 'Any' as otherwise we can
+    get stuck with mypy interpreting an overload ambiguity towards the
+    overloaded 'Field.__get__' method when its 'model' argument gets matched. This
+    is because the model argument gets matched with a model subclass that is
+    parametrized with a type that contains the 'Any' below and then mypy runs in
+    to a (false?) ambiguity, due to 'Any', and can't decide what overload/return
+    type to select
+
+    Example:
+      class MyModel(models.Model):
+          field = models.CharField()
+
+      # Our plugin auto generates the following subclass
+      class MyModel_WithAnnotations(MyModel, django_stubs_ext.Annotations[_Annotations]):
+          ...
+      # Assume
+      x = MyModel.objects.annotate(foo=F("id")).get()
+      reveal_type(x)  # MyModel_WithAnnotations[TypedDict({"foo": Any})]
+      # Then, on an attribute access of 'field' like
+      reveal_type(x.field)
+
+    Now 'CharField.__get__', which is overloaded, is passed 'x' as the 'model'
+    argument and mypy consider it ambiguous to decide which overload method to
+    select due to the 'Any' in 'TypedDict({"foo": Any})'. But if we specify the
+    'Any' as 'TypeOfAny.special_form' mypy doesn't consider the model instance to
+    contain 'Any' and the ambiguity goes away.
+    """
+    resolved = _resolve_output_field_type(expr_type)
+    if resolved is None or isinstance(get_proper_type(resolved), AnyType):
+        return AnyType(TypeOfAny.special_form)
+    return resolved
+
+
+def gather_expression_types(ctx: MethodContext) -> TypedDictType:
+    """Gather the resolved type of every aliased expression, unpacking `**TypedDict` arguments key by key."""
+    required: dict[str, MypyType] = {}
+    not_required: dict[str, list[MypyType]] = defaultdict(list)
+    for slot in zip(ctx.arg_kinds, ctx.arg_types, ctx.arg_names, ctx.args, strict=False):
+        for kind, arg_type, name, arg in zip(*slot, strict=False):
+            arg_type = get_proper_type(arg_type)
+            if kind in (ARG_NAMED, ARG_NAMED_OPT):
+                assert name is not None
+                required[name] = _resolve_expression_type(arg_type)
+            elif kind == ARG_POS:
+                alias = _aggregate_default_alias(arg, arg_type)
+                if alias is not None:
+                    required[alias] = _resolve_expression_type(arg_type)
+            elif kind == ARG_STAR2 and isinstance(arg_type, TypedDictType):
+                for key, item_type in arg_type.items.items():
+                    if key in arg_type.required_keys:
+                        required[key] = _resolve_expression_type(item_type)
+                    else:
+                        not_required[key].append(_resolve_expression_type(item_type))
+    # A key that is `NotRequired` in several TypedDicts can come from any of them.
+    merged = {key: make_simplified_union(types) for key, types in not_required.items() if key not in required}
+    return helpers.make_typeddict(helpers.get_typechecker_api(ctx), required | merged, required_keys=required.keys())
 
 
 def _extract_model_type_var_upper_bound(ctx: MethodContext) -> Instance | None:
@@ -405,85 +422,68 @@ def _extract_model_type_var_upper_bound(ctx: MethodContext) -> Instance | None:
         if not len(base_type.args) or base_type.type.has_base(fullnames.MANY_RELATED_MANAGER):
             continue
         model = get_proper_type(base_type.args[0])
-        if isinstance(model, TypeVarType):
-            upper = get_proper_type(model.upper_bound)
-            if isinstance(upper, Instance) and helpers.is_model_type(upper.type):
-                return upper
+        if isinstance(model, TypeVarType) and (upper := helpers.get_model_instance(model)) is not None:
+            return upper
     return None
 
 
-def _resolve_annotate_row_type(
-    api: TypeChecker,
-    default_return_type: Instance,
-    annotated_model: ProperType,
-    expression_types: dict[str, MypyType],
-) -> MypyType:
-    if len(default_return_type.args) <= 1:
-        return annotated_model
-    original_row_type = get_proper_type(default_return_type.args[1])
-    if isinstance(original_row_type, TypedDictType):
-        annotation_td = helpers.make_typeddict(
-            api, {name: AnyType(TypeOfAny.from_omitted_generics) for name in expression_types}
+def _annotate_queryset_model(
+    api: TypeChecker, qs_type: Instance, model: Instance, annotations: TypedDictType
+) -> Instance:
+    """Add `annotations` to the model of `qs_type`; rows that are that model follow, other rows are kept."""
+    annotated_model = get_annotated_type(api, model, fields_dict=annotations)
+    return qs_type.copy_modified(
+        args=[annotated_model if helpers.get_model_instance(arg) is not None else arg for arg in qs_type.args]
+    )
+
+
+def _extend_values_row(api: TypeChecker, qs_type: Instance, annotations: TypedDictType) -> Instance:
+    """Mirror `.values(...).annotate(...)`: values() rows gain the keys of `annotations`, typed as Any."""
+    if len(qs_type.args) < 2:
+        return qs_type
+    row = get_proper_type(qs_type.args[1])
+    any_fields: dict[str, MypyType] = {name: AnyType(TypeOfAny.from_omitted_generics) for name in annotations.items}
+    if isinstance(row, TypedDictType):
+        row = helpers.merge_typeddict(
+            api, row, helpers.make_typeddict(api, any_fields, required_keys=annotations.required_keys)
         )
-        return helpers.merge_typeddict(api, original_row_type, annotation_td)
-    if isinstance(original_row_type, TupleType):
-        if original_row_type.partial_fallback.type.has_base("typing.NamedTuple"):
-            # Rebuild the NamedTuple with existing fields + annotation fields.
-            annotation_fields = {name: AnyType(TypeOfAny.from_omitted_generics) for name in expression_types}
-            return helpers.extend_oneoff_named_tuple(api, "Row", original_row_type, annotation_fields)
-        return api.named_generic_type("builtins.tuple", [AnyType(TypeOfAny.from_omitted_generics)])
-    if isinstance(original_row_type, Instance) and helpers.is_model_type(original_row_type.type):
-        return annotated_model
-    return original_row_type
+    elif isinstance(row, TupleType):
+        if row.partial_fallback.type.has_base("typing.NamedTuple"):
+            row = helpers.extend_oneoff_named_tuple(api, "Row", row, any_fields)
+        else:
+            # Unresolved aliases (e.g. `**kwargs`) still add columns, the positional shape is unknown
+            row = api.named_generic_type("builtins.tuple", [AnyType(TypeOfAny.from_omitted_generics)])
+    return qs_type.copy_modified(args=[qs_type.args[0], row])
 
 
 def extract_proper_type_queryset_annotate(ctx: MethodContext, django_context: DjangoContext) -> MypyType:
-    django_model = helpers.get_model_info_from_qs_ctx(ctx, django_context)
-    if django_model is None:
-        # When the queryset's model is a TypeVar (e.g. inside a generic queryset method body),
-        # use the TypeVar's upper bound to build a temporary annotated type. This allows
-        # `self.annotate(...)` to return `QS[Model@AnnotatedWith[...]]` which is compatible
-        # with return types declared as `QS[WithAnnotations[_Model, ...]]`.
-        upper_bound = _extract_model_type_var_upper_bound(ctx)
-        if upper_bound is not None:
-            default_return_type = get_proper_type(ctx.default_return_type)
-            if isinstance(default_return_type, Instance):
-                api = helpers.get_typechecker_api(ctx)
-                expression_types = gather_expression_types(ctx)
-                if expression_types:
-                    fields_dict = helpers.make_typeddict(api, expression_types)
-                    upper_annotated = get_annotated_type(api, upper_bound, fields_dict=fields_dict)
-                    row_type = _resolve_annotate_row_type(api, default_return_type, upper_annotated, expression_types)
-                    return default_return_type.copy_modified(args=[upper_annotated, row_type])
-        return AnyType(TypeOfAny.from_omitted_generics)
-
     default_return_type = get_proper_type(ctx.default_return_type)
     if not isinstance(default_return_type, Instance):
         return ctx.default_return_type
 
+    annotations = gather_expression_types(ctx)
+    django_model = helpers.get_model_info_from_qs_ctx(ctx, django_context)
+    if django_model is not None:
+        model = django_model.typ
+        valid_names = [
+            attr_name
+            for attr_name in annotations.items
+            if check_valid_attr_value(ctx, django_context, django_model, attr_name)
+        ]
+        annotations = annotations.copy_modified(item_names=valid_names)
+    else:
+        # Inside a generic queryset method the model is a TypeVar: annotate its upper bound,
+        # so that `self.annotate(...)` matches a declared `QS[WithAnnotations[_Model, ...]]`.
+        upper_bound = _extract_model_type_var_upper_bound(ctx)
+        if upper_bound is None or not annotations.items:
+            return AnyType(TypeOfAny.from_omitted_generics)
+        model = upper_bound
+
     api = helpers.get_typechecker_api(ctx)
-
-    expression_types = {
-        attr_name: typ
-        for attr_name, typ in gather_expression_types(ctx).items()
-        if check_valid_attr_value(ctx, django_context, django_model, attr_name)
-    }
-
-    existing_row_extra_attrs: dict[str, MypyType] = {}
-    if len(default_return_type.args) > 1:
-        original_row_type = get_proper_type(default_return_type.args[1])
-        if isinstance(original_row_type, Instance) and original_row_type.extra_attrs:
-            existing_row_extra_attrs = dict(original_row_type.extra_attrs.attrs)
-
-    all_fields = {**existing_row_extra_attrs, **expression_types}
-
-    annotated_type: ProperType = django_model.typ
-    if all_fields:
-        fields_dict = helpers.make_typeddict(api, all_fields)
-        annotated_type = get_annotated_type(api, django_model.typ, fields_dict=fields_dict)
-
-    row_type = _resolve_annotate_row_type(api, default_return_type, annotated_type, expression_types)
-    return default_return_type.copy_modified(args=[annotated_type, row_type])
+    qs_type = default_return_type
+    if annotations.items:
+        qs_type = _annotate_queryset_model(api, qs_type, model, annotations)
+    return _extend_values_row(api, qs_type, annotations)
 
 
 def merge_annotations_from_custom_method(ctx: MethodContext, django_context: DjangoContext) -> MypyType:
@@ -508,17 +508,7 @@ def merge_annotations_from_custom_method(ctx: MethodContext, django_context: Dja
         return ctx.default_return_type
 
     api = helpers.get_typechecker_api(ctx)
-    annotated_type = get_annotated_type(api, django_model.typ, fields_dict=new_td)
-    new_args: list[MypyType] = [annotated_type]
-    if len(default_return_type.args) > 1:
-        original_row = get_proper_type(default_return_type.args[1])
-        if isinstance(original_row, Instance) and helpers.is_model_type(original_row.type):
-            new_args.append(annotated_type)
-        else:
-            new_args.append(default_return_type.args[1])
-    else:
-        new_args.append(annotated_type)
-    return default_return_type.copy_modified(args=new_args)
+    return _annotate_queryset_model(api, default_return_type, django_model.typ, new_td)
 
 
 def resolve_field_lookups(lookup_exprs: Sequence[Expression], django_context: DjangoContext) -> list[str] | None:
@@ -579,7 +569,6 @@ def extract_proper_type_queryset_values(ctx: MethodContext, django_context: Djan
             django_context,
             django_model.cls,
             lookup=field_lookup,
-            method="values",
             silent_on_error=django_model.is_annotated,
         )
         if field_lookup_type is None:
@@ -591,17 +580,17 @@ def extract_proper_type_queryset_values(ctx: MethodContext, django_context: Djan
             column_types[field_lookup] = field_lookup_type
 
     # Collect `**expressions` types -- `.values(lower_name=Lower("name"), foo=F("name"))`
-    column_types.update(gather_expression_types(ctx))
-    row_type = helpers.make_typeddict(ctx.api, column_types)
-    return default_return_type.copy_modified(args=[django_model.typ, row_type])
+    row_type = helpers.merge_typeddict(
+        ctx.api, helpers.make_typeddict(ctx.api, column_types), gather_expression_types(ctx)
+    )
+    return _queryset_subclass_with_row(ctx, row_type) or default_return_type.copy_modified(
+        args=[django_model.typ, row_type]
+    )
 
 
 def _infer_prefetch_queryset_type(queryset_expr: Expression, api: TypeChecker) -> Instance | None:
     """Infer the model Instance from `Prefetch(queryset=...)`"""
-    try:
-        qs_type = get_proper_type(api.expr_checker.accept(queryset_expr))
-    except Exception:
-        return None
+    qs_type = get_proper_type(api.get_expression_type(queryset_expr))
     if isinstance(qs_type, Instance):
         return qs_type
     return None
@@ -658,10 +647,11 @@ def _specialize_string_arg_to_literal(
     and validation in later analysis phases.
     """
 
-    if arg_expr := helpers.get_call_argument_by_name(ctx, arg_name):
-        if arg_value := helpers.resolve_string_attribute_value(arg_expr, django_context):
-            api = helpers.get_typechecker_api(ctx)
-            return LiteralType(value=arg_value, fallback=api.named_generic_type("builtins.str", []))
+    if (arg_expr := helpers.get_call_argument_by_name(ctx, arg_name)) and (
+        arg_value := helpers.resolve_string_attribute_value(arg_expr, django_context)
+    ):
+        api = helpers.get_typechecker_api(ctx)
+        return LiteralType(value=arg_value, fallback=api.named_generic_type("builtins.str", []))
 
     return fallback_type
 
@@ -709,6 +699,9 @@ def _get_selected_fields_from_queryset_type(qs_type: Instance) -> set[str] | Non
       - values_list(named=True): row is a NamedTuple; extract field names from fallback TypeInfo
       - values_list(named=False): stored in qs_type.extra_attrs.immutable
     """
+    if qs_type.type.has_base(fullnames.BASE_MANAGER_CLASS_FULLNAME):
+        # A manager yields full model rows, its second type arg is the queryset, not a row type.
+        return None
     if len(qs_type.args) > 1:
         row_type = get_proper_type(qs_type.args[1])
         if isinstance(row_type, Instance) and helpers.is_model_type(row_type.type):
@@ -728,27 +721,16 @@ def _get_selected_fields_from_queryset_type(qs_type: Instance) -> set[str] | Non
     return None
 
 
-def _get_annotated_fields_from_queryset_type(qs_type: Instance) -> set[str]:
-    """
-    Derive annotated field names from a QuerySet type.
+_DISTINCT_FIELD_ATTR_PREFIX: Final = "__distinct_field__:"
+_DISTINCT_FIELD_UNKNOWN_ATTR: Final = f"{_DISTINCT_FIELD_ATTR_PREFIX}*"
 
-    Sources:
-      - args[0].extra_attrs: from .annotate() calls
-      - args[1].extra_attrs: from WithAnnotations[Model, TypedDict]
-    """
-    fields: set[str] = set()
 
-    if len(qs_type.args) >= 1:
-        model_type = get_proper_type(qs_type.args[0])
-        if isinstance(model_type, Instance) and model_type.extra_attrs:
-            fields.update(model_type.extra_attrs.attrs.keys())
-
-    if len(qs_type.args) >= 2:
-        row_type = get_proper_type(qs_type.args[1])
-        if isinstance(row_type, Instance) and row_type.extra_attrs:
-            fields.update(row_type.extra_attrs.attrs.keys())
-
-    return fields
+def _is_distinct_on_field(qs_type: Instance, field_name: str) -> bool:
+    # mirrors Django's in_bulk() carve-out: self.query.distinct_fields != (field_name,)
+    if not qs_type.extra_attrs:
+        return False
+    attrs = qs_type.extra_attrs.attrs
+    return _DISTINCT_FIELD_UNKNOWN_ATTR in attrs or f"{_DISTINCT_FIELD_ATTR_PREFIX}{field_name}" in attrs
 
 
 def check_valid_attr_value(
@@ -768,7 +750,6 @@ def check_valid_attr_value(
         - new_attr_names: A mapping of field names to types currently being added to the model
     """
     deselected_fields: set[str] | None = None
-    annotated_fields: set[str] = set()
     if isinstance(ctx.type, Instance):
         selected_fields = _get_selected_fields_from_queryset_type(ctx.type)
         if selected_fields is not None:
@@ -776,7 +757,6 @@ def check_valid_attr_value(
             deselected_fields = model_field_names - selected_fields
             new_attr_names = new_attr_names or set()
             new_attr_names.update(selected_fields - model_field_names)
-        annotated_fields = _get_annotated_fields_from_queryset_type(ctx.type)
 
     is_conflicting_attr_value = bool(
         # 1. Conflict with another symbol on the model (If not de-selected via a prior .values/.values_list call).
@@ -787,7 +767,7 @@ def check_valid_attr_value(
         # Ex:
         #     User.objects.annotate(foo=...).prefetch_related(Prefetch(...,to_attr="foo"))
         #     User.objects.prefetch_related(Prefetch(...,to_attr="foo")).prefetch_related(Prefetch(...,to_attr="foo"))
-        or attr_name in annotated_fields
+        or attr_name in model.annotations
         # 3. Conflict with another symbol added in the current processing.
         # Ex:
         #     User.objects.prefetch_related(
@@ -833,9 +813,7 @@ def check_valid_prefetch_related_lookup(
             try:
                 from django.contrib.contenttypes.fields import GenericForeignKeyDescriptor
             except ImportError:  # Django < 6.1
-                from django.contrib.contenttypes.fields import (  # type: ignore[assignment]
-                    GenericForeignKey as GenericForeignKeyDescriptor,
-                )
+                from django.contrib.contenttypes.fields import GenericForeignKey as GenericForeignKeyDescriptor  # type: ignore[assignment]
 
             if not isinstance(rel_obj_descriptor, GenericForeignKeyDescriptor):
                 # If current_model_cls is "self", we cannot use `__name__` and want "self".
@@ -867,9 +845,7 @@ def check_valid_prefetch_related_lookup(
                 try:
                     from django.contrib.contenttypes.fields import GenericForeignKeyDescriptor
                 except ImportError:  # Django < 6.1
-                    from django.contrib.contenttypes.fields import (  # type: ignore[assignment]
-                        GenericForeignKey as GenericForeignKeyDescriptor,
-                    )
+                    from django.contrib.contenttypes.fields import GenericForeignKey as GenericForeignKeyDescriptor  # type: ignore[assignment]
 
                 if isinstance(rel_obj_descriptor, GenericForeignKeyDescriptor):
                     # Generic foreign keys can point to any model, so we use Model as the base type
@@ -954,7 +930,7 @@ def extract_prefetch_related_annotations(ctx: MethodContext, django_context: Dja
             try:
                 observed_model_cls = django_context.resolve_lookup_into_field(qs_model.cls, lookup)[1]
                 if model_info := helpers.lookup_class_typeinfo(api, observed_model_cls):
-                    elem_model = Instance(model_info, [])
+                    elem_model = helpers.model_instance(model_info)
             except (FieldError, LookupsAreUnsupported):
                 pass
 
@@ -986,21 +962,7 @@ def extract_prefetch_related_annotations(ctx: MethodContext, django_context: Dja
     if not new_attrs:
         return ctx.default_return_type
 
-    fields_dict = helpers.make_typeddict(api, new_attrs)
-
-    annotated_model = get_annotated_type(api, qs_model.typ, fields_dict=fields_dict)
-
-    # Keep row shape; if row is a model instance, update it to annotated
-    # Todo: consolidate with `extract_proper_type_queryset_annotate` row handling above.
-    if len(default_return_type.args) > 1:
-        original_row = get_proper_type(default_return_type.args[1])
-        row_type: MypyType = original_row
-        if isinstance(original_row, Instance) and helpers.is_model_type(original_row.type):
-            row_type = annotated_model
-    else:
-        row_type = annotated_model
-
-    return default_return_type.copy_modified(args=[annotated_model, row_type])
+    return _annotate_queryset_model(api, default_return_type, qs_model.typ, helpers.make_typeddict(api, new_attrs))
 
 
 def _extract_field_names_from_collection(
@@ -1167,12 +1129,11 @@ def _validate_lookup(ctx: MethodContext, model_cls: type[Model], parts: list[str
         ctx.api.fail(exc.args[0], ctx.context)
         return
 
-    if remainder:
-        # Check if the trailing part is a valid transform (e.g. __year, __month) on the field.
-        # Transforms are allowed, but lookups (e.g. __exact) are not.
-        if final_field.get_transform(remainder[0]) is None:
-            msg = f"Cannot resolve keyword '{remainder[0]}' into field or transform on '{final_field.name}'."
-            ctx.api.fail(msg, ctx.context)
+    # Check if the trailing part is a valid transform (e.g. __year, __month) on the field.
+    # Transforms are allowed, but lookups (e.g. __exact) are not.
+    if remainder and final_field.get_transform(remainder[0]) is None:
+        msg = f"Cannot resolve keyword '{remainder[0]}' into field or transform on '{final_field.name}'."
+        ctx.api.fail(msg, ctx.context)
 
 
 def _validate_order_by_lookup(ctx: MethodContext, model_cls: type[Model], parts: list[str]) -> None:
@@ -1187,12 +1148,11 @@ def validate_order_by(ctx: MethodContext, django_context: DjangoContext) -> Mypy
         return ctx.default_return_type
 
     selected_fields = _get_selected_fields_from_queryset_type(ctx.type) if isinstance(ctx.type, Instance) else None
-    annotated_fields = _get_annotated_fields_from_queryset_type(ctx.type) if isinstance(ctx.type, Instance) else set()
 
     for lookup_value in _extract_field_names_from_varargs(ctx):
         parts = lookup_value.removeprefix("-").split(LOOKUP_SEP)
 
-        if parts[0] in annotated_fields:
+        if parts[0] in django_model.annotations:
             # Skip validation for annotated fields
             continue
         if selected_fields is not None and parts[0] in selected_fields:
@@ -1237,17 +1197,35 @@ def validate_distinct(ctx: MethodContext, django_context: DjangoContext) -> Mypy
         return ctx.default_return_type
 
     selected_fields = _get_selected_fields_from_queryset_type(ctx.type) if isinstance(ctx.type, Instance) else None
-    annotated_fields = _get_annotated_fields_from_queryset_type(ctx.type) if isinstance(ctx.type, Instance) else set()
 
-    for lookup_value in _extract_field_names_from_varargs(ctx):
+    raw_arg_types = ctx.arg_types[0] if ctx.arg_types and ctx.arg_types[0] else []
+    raw_arg_count = len(raw_arg_types)
+    field_lookups = _extract_field_names_from_varargs(ctx)
+    for lookup_value in field_lookups:
         parts = lookup_value.split(LOOKUP_SEP)
-        if parts[0] in annotated_fields:
+        if parts[0] in django_model.annotations:
             # Skip validation for annotated fields
             continue
         if selected_fields is not None and parts[0] in selected_fields:
             # Skip validation for fields selected via values()/values_list()
             continue
         _validate_lookup(ctx, django_model.cls, parts)
+
+    # Replaces any earlier tag - Django replaces distinct_fields on each call, doesn't accumulate.
+    default_return_type = get_proper_type(ctx.default_return_type)
+    if isinstance(default_return_type, Instance):
+        existing = default_return_type.extra_attrs
+        new_attrs: dict[str, MypyType] | None = None
+        if raw_arg_count == 1 and len(field_lookups) == 1 and LOOKUP_SEP not in field_lookups[0]:
+            new_attrs = {f"{_DISTINCT_FIELD_ATTR_PREFIX}{field_lookups[0]}": AnyType(TypeOfAny.implementation_artifact)}
+        elif raw_arg_count == 1 and not field_lookups and isinstance(get_proper_type(raw_arg_types[0]), AnyType):
+            # Any could be the field being checked - don't flag errors hinging on an unknowable value.
+            new_attrs = {_DISTINCT_FIELD_UNKNOWN_ATTR: AnyType(TypeOfAny.implementation_artifact)}
+        updated = helpers.merge_extra_attrs(existing, new_attrs=new_attrs, drop_prefix=_DISTINCT_FIELD_ATTR_PREFIX)
+        if existing is None or updated.attrs != existing.attrs:
+            tagged = default_return_type.copy_modified()
+            tagged.extra_attrs = updated
+            return tagged
 
     return ctx.default_return_type
 
@@ -1288,6 +1266,7 @@ def validate_in_bulk(ctx: MethodContext, django_context: DjangoContext) -> MypyT
     ):
         return ctx.default_return_type
 
-    check_field_unique(ctx, django_model.cls, field, field_name, method="in_bulk")
+    if not (isinstance(ctx.type, Instance) and _is_distinct_on_field(ctx.type, field_name)):
+        check_field_unique(ctx, django_model.cls, field, field_name, method="in_bulk")
 
     return ctx.default_return_type

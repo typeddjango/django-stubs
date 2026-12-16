@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, NamedTuple, Self, TypedDict, cast
+from typing import TYPE_CHECKING, NamedTuple, Self, TypedDict, cast
 
 from mypy import checker
 from mypy.checker import TypeChecker
-from mypy.checkmember import analyze_member_access as _mypy_analyze_member_access
+from mypy.checkmember import analyze_member_access
+from mypy.expandtype import expand_type
 from mypy.lookup import lookup_fully_qualified
 from mypy.maptype import map_instance_to_supertype
 from mypy.mro import calculate_mro
@@ -38,7 +39,9 @@ from mypy.plugin import (
     MethodContext,
 )
 from mypy.semanal import SemanticAnalyzer
-from mypy.typeanal import make_optional_type
+from mypy.semanal_shared import has_placeholder, parse_bool
+from mypy.typeanal import fix_instance, make_optional_type
+from mypy.typeops import try_getting_str_literals_from_type
 from mypy.types import (
     AnyType,
     CallableType,
@@ -51,19 +54,17 @@ from mypy.types import (
     Type,
     TypedDictType,
     TypeOfAny,
+    TypeVarType,
     UnionType,
     get_proper_type,
 )
 from mypy.types import Type as MypyType
 from mypy.typevars import fill_typevars, fill_typevars_with_any
-from mypy.version import __version__ as mypy_version
 
 from mypy_django_plugin.lib import fullnames
 
-mypy_version_info = tuple(map(int, mypy_version.partition("+")[0].split(".")))
-
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator, Mapping
+    from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 
     from django.db.models.base import Model
 
@@ -125,8 +126,7 @@ def get_or_create_annotated_type(api: SemanticAnalyzer, model_info: TypeInfo, an
     annotated_model_name = model_info.name + "@AnnotatedWith"
     annotated_model = lookup_fully_qualified_typeinfo(api, model_info.fullname + "@AnnotatedWith")
     if annotated_model is None:
-        model_type = fill_typevars_with_any(model_info)
-        assert isinstance(model_type, Instance)
+        model_type = model_instance(model_info)
         annotations_type = fill_typevars(annotations_info)
         assert isinstance(annotations_type, Instance)
         model_module = api.modules[model_info.module_name]
@@ -185,6 +185,11 @@ class DjangoModel(NamedTuple):
     def info(self) -> TypeInfo:
         return self.typ.type
 
+    @property
+    def annotations(self) -> Mapping[str, MypyType]:
+        """Attributes added by `.annotate()`, `Prefetch(to_attr=...)` or `WithAnnotations`"""
+        return self.typ.extra_attrs.attrs if self.typ.extra_attrs else {}
+
     @classmethod
     def from_model_type(cls, model_type: Instance, django_context: DjangoContext) -> Self | None:
         model_info = model_type.type
@@ -231,6 +236,15 @@ def get_model_info_from_qs_ctx(
     """
     if not (isinstance(ctx.type, Instance) and (model_type := extract_model_type_from_queryset(ctx.type))):
         return None
+
+    # In `QuerySet[Article, WithAnnotations[Article, TD]]` only the row knows the annotations, use it as the model
+    row = get_proper_type(ctx.type.args[1]) if len(ctx.type.args) > 1 else None
+    if (
+        isinstance(row, Instance)
+        and is_annotated_model(row.type)
+        and row.type.bases[0].type.fullname == model_type.type.fullname
+    ):
+        model_type = row
 
     return DjangoModel.from_model_type(model_type, django_context)
 
@@ -332,33 +346,18 @@ def is_optional(typ: MypyType) -> bool:
     return isinstance(typ, UnionType) and any(isinstance(get_proper_type(item), NoneTyp) for item in typ.items)
 
 
-# Duplicating mypy.semanal_shared.parse_bool because importing it directly caused ImportError (#1784)
-def parse_bool(expr: Expression) -> bool | None:
-    if isinstance(expr, NameExpr):
-        if expr.fullname == "builtins.True":
-            return True
-        if expr.fullname == "builtins.False":
-            return False
-    return None
-
-
 def get_literal_str_type(typ: Type) -> str | None:
     """Extract the str value of a string like type if possible"""
-    typ = get_proper_type(typ)
-    if (isinstance(typ, LiteralType) and isinstance((literal_value := typ.value), str)) or (
-        isinstance(typ, Instance)
-        and isinstance(typ.last_known_value, LiteralType)
-        and isinstance((literal_value := typ.last_known_value.value), str)
-    ):
-        return literal_value
-    return None
+    values = try_getting_str_literals_from_type(typ)
+    return values[0] if values is not None and len(values) == 1 else None
 
 
 def has_any_of_bases(info: TypeInfo, bases: Iterable[str]) -> bool:
-    for base_fullname in bases:
-        if info.has_base(base_fullname):
-            return True
-    return False
+    return any(info.has_base(base_fullname) for base_fullname in bases)
+
+
+def has_placeholder_type_vars(info: TypeInfo) -> bool:
+    return any(has_placeholder(type_var) for type_var in info.defn.type_vars)
 
 
 def iter_bases(info: TypeInfo) -> Iterator[Instance]:
@@ -385,13 +384,37 @@ def get_private_descriptor_type(type_info: TypeInfo, private_field_name: str, is
     return AnyType(TypeOfAny.explicit)
 
 
+def get_field_type_from_model_type_info(info: TypeInfo | None, field_name: str) -> Instance | None:
+    if info is None:
+        return None
+    field_node = info.get(field_name)
+    if field_node is None:
+        return None
+    field_type = get_proper_type(field_node.type)
+    if not isinstance(field_type, Instance):
+        return None
+    # Field declares a set and a get type arg. Fallback to `None` when we can't find any args.
+    # Not every model attribute is a field,
+    # a reverse o2o accessor is a two arg descriptor whose args would be misread as set/get types.
+    if len(field_type.args) != 2 or not field_type.type.has_base(fullnames.FIELD_FULLNAME):
+        return None
+    return field_type
+
+
 class FieldTypeArgs(NamedTuple):
     set: ProperType
     get: ProperType
 
 
+def fill_field_defaults(field_info: TypeInfo, api: TypeChecker | SemanticAnalyzer) -> Instance:
+    """Build an Instance of `field_info` with its PEP 696 defaults applied."""
+    inst = Instance(field_info, ())
+    fix_instance(inst, api.fail, api.note, disallow_any=False, options=api.options, use_generic_error=True)
+    return inst
+
+
 def get_field_type_args(field_type: Instance) -> FieldTypeArgs | None:
-    """Extract (_ST, _GT) from a Field instance by mapping to the base Field class."""
+    """Extract (_ST_contra, _GT_co) from a Field instance by mapping to the base Field class."""
     base_field_info = next((base for base in field_type.type.mro if base.fullname == fullnames.FIELD_FULLNAME), None)
     if base_field_info is None:
         return None
@@ -468,24 +491,13 @@ def build_reparametrized_subclass(
     return info
 
 
-def get_current_module(api: TypeChecker) -> MypyFile:
-    """
-    Scope is guaranteed to be initialized with the module as the first element of the stack.
-    Inspired from https://github.com/python/mypy/blob/15b8ca967cc6187effcab23e6613da2db4546584/mypy/checker.py#L5788
-    """
-    current_module = api.scope.stack[0]
-    assert isinstance(current_module, MypyFile)
-    return current_module
-
-
 def make_oneoff_named_tuple(
     api: TypeChecker, name: str, fields: dict[str, MypyType], extra_bases: list[Instance] | None = None
 ) -> TupleType:
-    current_module = get_current_module(api)
     if extra_bases is None:
         extra_bases = []
     namedtuple_info = add_new_class_for_module(
-        current_module, name, bases=[api.named_generic_type("typing.NamedTuple", []), *extra_bases], fields=fields
+        api.tree, name, bases=[api.named_generic_type("typing.NamedTuple", []), *extra_bases], fields=fields
     )
     return TupleType(list(fields.values()), fallback=Instance(namedtuple_info, []))
 
@@ -514,20 +526,17 @@ def convert_any_to_type(typ: MypyType, referred_to_type: MypyType) -> MypyType:
         for item in proper_type.items:
             converted_items.append(convert_any_to_type(item, referred_to_type))
         return UnionType.make_union(converted_items, line=typ.line, column=typ.column)
-    if isinstance(proper_type, Instance):
-        args = []
-        for default_arg in proper_type.args:
-            default_arg = get_proper_type(default_arg)
-            if isinstance(default_arg, AnyType):
-                args.append(referred_to_type)
-            else:
-                args.append(default_arg)
-        return proper_type.copy_modified(args=args)
-
     if isinstance(proper_type, AnyType):
         return referred_to_type
 
     return typ
+
+
+def reparametrize_field_type(field_type: Instance, set_type: MypyType, get_type: MypyType) -> Instance:
+    """Replace `Any` placeholders in the set/get type args of a Field Instance, preserving any additional args."""
+    new_set_type = convert_any_to_type(field_type.args[0], set_type)
+    new_get_type = convert_any_to_type(field_type.args[1], get_type)
+    return field_type.copy_modified(args=[new_set_type, new_get_type, *field_type.args[2:]])
 
 
 def _get_fallback_typeddict(api: SemanticAnalyzer | CheckerPluginInterface) -> Instance:
@@ -539,11 +548,13 @@ def _get_fallback_typeddict(api: SemanticAnalyzer | CheckerPluginInterface) -> I
 def make_typeddict(
     api: SemanticAnalyzer | CheckerPluginInterface,
     fields: dict[str, MypyType],
+    *,
+    required_keys: Collection[str] | None = None,
 ) -> TypedDictType:
     """Create a TypedDict from a python dict of field names and types."""
     return TypedDictType(
         items=fields,
-        required_keys=set(fields.keys()),
+        required_keys=set(fields.keys() if required_keys is None else required_keys),
         readonly_keys=set(),
         fallback=_get_fallback_typeddict(api),
     )
@@ -573,21 +584,24 @@ def resolve_string_attribute_value(attr_expr: Expression, django_context: Django
     # support extracting from settings, in general case it's unresolvable yet
     if isinstance(attr_expr, MemberExpr):
         member_name = attr_expr.name
-        if isinstance(attr_expr.expr, NameExpr) and attr_expr.expr.fullname == "django.conf.settings":
-            if hasattr(django_context.settings, member_name):
-                return getattr(django_context.settings, member_name)  # type: ignore[no-any-return]
+        if (
+            isinstance(attr_expr.expr, NameExpr)
+            and attr_expr.expr.fullname == "django.conf.settings"
+            and hasattr(django_context.settings, member_name)
+        ):
+            return getattr(django_context.settings, member_name)  # type: ignore[no-any-return]
     return None
 
 
 def get_semanal_api(ctx: ClassDefContext | DynamicClassDefContext) -> SemanticAnalyzer:
     if not isinstance(ctx.api, SemanticAnalyzer):
-        raise ValueError("Not a SemanticAnalyzer")
+        raise TypeError("Not a SemanticAnalyzer")
     return ctx.api
 
 
 def get_typechecker_api(ctx: AttributeContext | MethodContext | FunctionContext) -> TypeChecker:
     if not isinstance(ctx.api, TypeChecker):
-        raise ValueError("Not a TypeChecker")
+        raise TypeError("Not a TypeChecker")
     return ctx.api
 
 
@@ -677,6 +691,31 @@ def is_model_type(info: TypeInfo) -> bool:
     return info.metaclass_type is not None and info.metaclass_type.type.has_base(fullnames.MODEL_METACLASS_FULLNAME)
 
 
+def get_model_instance(typ: MypyType) -> Instance | None:
+    """Return `typ` when it is a model, or its upper bound when it is a type var bounded by a model."""
+    typ = get_proper_type(typ)
+    if isinstance(typ, TypeVarType):
+        typ = get_proper_type(typ.upper_bound)
+    return typ if isinstance(typ, Instance) and is_model_type(typ.type) else None
+
+
+def model_instance(model_info: TypeInfo) -> Instance:
+    """Instance of a model class, with `Any` for the type vars of a generic model."""
+    instance = fill_typevars_with_any(model_info)
+    assert isinstance(instance, Instance)
+    return instance
+
+
+def get_app_label_of_model(model_info: TypeInfo, django_context: DjangoContext) -> str | None:
+    """Return the app label of a model, or None if no installed app contains it."""
+    model_cls = django_context.get_model_class_by_fullname(model_info.fullname)
+    if model_cls is not None:
+        return model_cls._meta.app_label
+    # An abstract model has no runtime class here, Django labels it after the app that contains its module
+    app_config = django_context.apps_registry.get_containing_app_config(model_info.module_name)
+    return app_config.label if app_config is not None else None
+
+
 def get_model_from_expression(
     expr: Expression,
     *,
@@ -688,16 +727,23 @@ def get_model_from_expression(
     Attempts to resolve an expression to a 'TypeInfo' instance. Any lazy reference
     argument(e.g. "<app_label>.<object_name>") to a Django model is also attempted.
     """
-    if isinstance(expr, RefExpr) and isinstance(expr.node, TypeInfo):
-        if is_model_type(expr.node):
-            return Instance(expr.node, [])
+    if isinstance(expr, RefExpr) and isinstance(expr.node, TypeInfo) and is_model_type(expr.node):
+        return model_instance(expr.node)
 
     if isinstance(expr, StrExpr) and expr.value == "self":
-        return Instance(self_model, [])
+        return model_instance(self_model)
 
     lazy_reference = None
     if isinstance(expr, StrExpr):
         lazy_reference = expr.value
+        if "." not in lazy_reference:
+            model_cls = django_context.get_model_class_by_bare_name(
+                lazy_reference, app_label=get_app_label_of_model(self_model, django_context)
+            )
+            if model_cls is None:
+                # An abstract model can name a model that only the app of a concrete subclass has
+                return None
+            lazy_reference = model_cls._meta.label
     elif (
         isinstance(expr, MemberExpr)
         and isinstance(expr.expr, NameExpr)
@@ -708,12 +754,28 @@ def get_model_from_expression(
     if lazy_reference is not None:
         model_info = resolve_lazy_reference(lazy_reference, api=api, django_context=django_context, ctx=expr)
         if model_info is not None:
-            return Instance(model_info, [])
+            return model_instance(model_info)
     return None
 
 
-def fill_manager(manager: TypeInfo, typ: MypyType) -> Instance:
-    return Instance(manager, [typ] if manager.is_generic() else [])
+def fill_instance(typ: TypeInfo, args: Sequence[MypyType]) -> Instance:
+    """
+    `Instance(typ, args)` with the trailing type vars filled from their PEP 696 defaults,
+    e.g. `fill_instance(Manager, [MyModel])` is `Manager[MyModel, QuerySet[MyModel, MyModel]]`.
+    A raw `Instance` doesn't apply defaults, and a non-generic class gets no args at all.
+    """
+    type_vars = typ.defn.type_vars
+    filled = list(args[: len(type_vars)])
+    env = {type_var.id: arg for type_var, arg in zip(type_vars, filled, strict=False)}
+    for type_var in type_vars[len(filled) :]:
+        if not type_var.has_default():
+            filled.append(AnyType(TypeOfAny.from_omitted_generics))
+        elif has_placeholder(type_var.default):
+            raise IncompleteDefnException(f"Type var default of {typ.fullname!r} is not analyzed yet")
+        else:
+            filled.append(expand_type(type_var.default, env))
+        env[type_var.id] = filled[-1]
+    return Instance(typ, filled)
 
 
 def merge_extra_attrs(
@@ -721,15 +783,20 @@ def merge_extra_attrs(
     *,
     new_attrs: dict[str, MypyType] | None = None,
     new_immutable: set[str] | None = None,
+    drop_prefix: str | None = None,
 ) -> ExtraAttrs:
     """
     Create a new `ExtraAttrs` by merging new attributes/immutable fields into a base.
 
     If base_extra_attrs is None, creates a fresh ExtraAttrs with only the new values.
+    `drop_prefix`, if given, removes existing attrs whose key starts with it before merging in new_attrs.
     """
     if base_extra_attrs:
+        attrs = base_extra_attrs.attrs
+        if drop_prefix is not None:
+            attrs = {k: v for k, v in attrs.items() if not k.startswith(drop_prefix)}
         return ExtraAttrs(
-            attrs={**base_extra_attrs.attrs, **new_attrs} if new_attrs is not None else base_extra_attrs.attrs.copy(),
+            attrs={**attrs, **new_attrs} if new_attrs is not None else attrs.copy(),
             immutable=(
                 base_extra_attrs.immutable | new_immutable
                 if new_immutable is not None
@@ -744,29 +811,40 @@ def merge_extra_attrs(
     )
 
 
-def analyze_member_access(
-    name: str,
-    typ: MypyType,
-    context: Context,
-    *,
-    is_lvalue: bool,
-    is_super: bool,
-    is_operator: bool,
-    original_type: MypyType,
-    chk: TypeChecker,
-) -> MypyType:
-    # TODO: [mypy 1.16+] Remove this workaround for passing `msg` to `analyze_member_access()`.
-    extra: dict[str, Any] = {}
-    if mypy_version_info < (1, 16):
-        extra["msg"] = chk.msg
-    return _mypy_analyze_member_access(
-        name,
-        typ,
-        context,
-        is_lvalue=is_lvalue,
-        is_super=is_super,
-        is_operator=is_operator,
-        original_type=original_type,
-        chk=chk,
-        **extra,
+def _resolve_field_descriptor_type(
+    api: TypeChecker, info: TypeInfo | None, field_name: str, context: Context, *, is_lvalue: bool
+) -> ProperType:
+    if info is None:
+        return AnyType(TypeOfAny.from_error)
+    instance = model_instance(info)
+    return get_proper_type(
+        analyze_member_access(
+            name=field_name,
+            typ=instance,
+            context=context,
+            is_lvalue=is_lvalue,
+            is_super=False,
+            is_operator=False,
+            original_type=instance,
+            chk=api,
+            suppress_errors=True,
+        )
     )
+
+
+def get_field_set_type(api: TypeChecker, context: Context, info: TypeInfo | None, field_name: str) -> ProperType:
+    """Resolve `<model>.<field_name> = ...` rvalue type via Field's `__set__` overloads.
+
+    For `name = CharField()` -> `str | int | Combinable`.
+    For `name = CharField(null=True)` -> `str | int | Combinable | None`.
+    """
+    return _resolve_field_descriptor_type(api, info, field_name, context, is_lvalue=True)
+
+
+def get_field_get_type(api: TypeChecker, context: Context, info: TypeInfo | None, field_name: str) -> ProperType:
+    """Resolve `<model_instance>.<field_name>` read type via Field's `__get__` overloads.
+
+    For `name = CharField()` -> `str`.
+    For `name = CharField(null=True)` -> `str | None`.
+    """
+    return _resolve_field_descriptor_type(api, info, field_name, context, is_lvalue=False)

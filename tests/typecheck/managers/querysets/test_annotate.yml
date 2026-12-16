@@ -325,6 +325,8 @@
         reveal_type(qs1) # N: Revealed type is "django.db.models.query.QuerySet[myapp.models.Blog@AnnotatedWith[TypedDict({'foo': Any})], TypedDict({'text': str, 'foo': Any})]"
         qs2 = Blog.objects.values_list('text').annotate(foo=F('id'))
         reveal_type(qs2) # N: Revealed type is "django.db.models.query.QuerySet[myapp.models.Blog@AnnotatedWith[TypedDict({'foo': Any})], tuple[Any, ...]]"
+        # Unresolved aliases still add columns
+        reveal_type(Blog.objects.values_list('text').annotate(**{'foo': F('id')})) # N: Revealed type is "django.db.models.query.QuerySet[myapp.models.Blog, tuple[Any, ...]]"
         qs3 = Blog.objects.values_list('text', named=True).annotate(foo=F('id'))
         reveal_type(qs3) # N: Revealed type is "django.db.models.query.QuerySet[myapp.models.Blog@AnnotatedWith[TypedDict({'foo': Any})], tuple[str, Any, fallback=main.Row3]]"
         qs3_chained = Blog.objects.values_list('text', named=True).annotate(foo=F('id')).annotate(bar=F('num_posts'))
@@ -405,7 +407,7 @@
     qs.filter(xyz__in=None)
     qs.filter(xyz__in="abc")
     qs.filter(xyz__in=(Blog(),))
-    qs.filter(xyz__in=[Blog()])  # Doesn't error because mypy sees the provided type as `list[Any]`.
+    qs.filter(xyz__in=[Blog()])  # E: Incompatible type for lookup 'xyz__in': (got "list[Blog]", expected "Iterable[int]")  [misc]
     blogs: list[Blog] = [Blog()]
     qs.filter(xyz__in=blogs)  # But this does error as `blogs` is explicitly `list[Blog]`.
 
@@ -455,7 +457,7 @@
     from django.db import models
     from myapp.models import Blog
 
-    qs = Blog.objects.annotate(distance=0)
+    qs = Blog.objects.annotate(distance=models.Value(0))
     reveal_type(qs)
     reveal_type(qs.filter(distance=10))
     reveal_type(qs.filter(distance__lt=10))
@@ -490,6 +492,12 @@
         User.objects.annotate(username=F("username")) # E: Attribute "username" already defined on "django.contrib.auth.models.User"  [no-redef]
         User.objects.values(foo=F("id")).annotate(foo=F("username")) # E: Attribute "foo" already defined on "django.contrib.auth.models.User"  [no-redef]
         User.objects.annotate(computed=F('id')).annotate(computed=F('username')) # E: Attribute "computed" already defined on "django.contrib.auth.models.User@AnnotatedWith[TypedDict({'computed': Any})]"  [no-redef]
+
+        # Unpacked TypedDict keys are checked like keywords
+        class Clash(TypedDict):
+            username: F
+        clash: Clash
+        User.objects.annotate(**clash) # E: Attribute "username" already defined on "django.contrib.auth.models.User"  [no-redef]
 
         # Should be ok if filtered with `values` / `values_list`
         User.objects.values_list("id").annotate(username=F("username"))
@@ -543,6 +551,81 @@
         # Test name collision with model fields when field IS in values_list - should error
         User.objects.values_list("username", named=True).annotate(username=F("first_name"))  # E: Attribute "username" already defined on "django.contrib.auth.models.User"  [no-redef]
         User.objects.values_list("id", "username", named=True).annotate(username=F("first_name"))  # E: Attribute "username" already defined on "django.contrib.auth.models.User"  [no-redef]
+
+- case: annotate_expands_typeddict_with_extras
+  expect_fail: yes  # mypy does not support TypedDict(extra_items=...)
+                    # https://github.com/python/mypy/issues/18176
+  main: |
+    from typing import cast, NotRequired
+    from typing_extensions import reveal_type, TypedDict as FutureTypedDict
+    from myapp.models import User
+    from django.db.models import BigIntegerField, CharField, F, Func
+    from django.db.models.functions import Lower
+
+    class AnnotationWithExtras(FutureTypedDict, extra_items=Func[BigIntegerField[int, int]]):
+        value: Func[CharField[str, str]]
+        other: NotRequired[Func[CharField[str, str]]]
+
+    lower = cast(Func[CharField[str, str]], Lower("username"))
+    pkpp = cast(Func[BigIntegerField[int, int]], F("pk") + 1)
+    reveal_type(User.objects.annotate(**AnnotationWithExtras(value=lower, ignored_extra=pkpp))) # N: Revealed type is "django.db.models.query.QuerySet[myapp.models.User@AnnotatedWith[TypedDict({'value': str, 'other'?: str})], myapp.models.User@AnnotatedWith[TypedDict({'value': str, 'other'?: str})]]"
+
+  installed_apps:
+    - myapp
+  files:
+    - path: myapp/__init__.py
+    - path: myapp/models.py
+      content: |
+        from django.db import models
+        class User(models.Model):
+            username = models.CharField(max_length=100)
+
+- case: annotate_expands_typeddict_merge_reusing_keys
+  skip: yes  # mypy crashes on key reuse
+             # Fixed with: https://github.com/python/mypy/pull/22449
+  main: |
+    from typing import cast, NotRequired, TypedDict
+    from typing_extensions import reveal_type
+    from myapp.models import User
+    from django.db.models import BigIntegerField, CharField, F, Func
+    from django.db.models.functions import Lower
+
+    class ImplicitTotalAnnotation(TypedDict):
+        value: Func[CharField[str, str]]
+        other: NotRequired[Func[CharField[str, str]]]
+
+    class OtherRequiredAnnotation(TypedDict):
+        other: Func[BigIntegerField[int, int]]
+
+    lower = cast(Func[CharField[str, str]], Lower("username"))
+    pkpp = cast(Func[BigIntegerField[int, int]], F("pk") + 1)
+    reveal_type(User.objects.annotate( # N: Revealed type is "django.db.models.query.QuerySet[myapp.models.User@AnnotatedWith[TypedDict({'value': str, 'other': int})], myapp.models.User@AnnotatedWith[TypedDict({'value': str, 'other': int})]]"
+        **ImplicitTotalAnnotation(value=lower),
+        **OtherRequiredAnnotation(other=pkpp),
+    ))
+
+    reveal_type(User.objects.annotate( # N: Revealed type is "django.db.models.query.QuerySet[myapp.models.User@AnnotatedWith[TypedDict({'other': int, 'value': str})], myapp.models.User@AnnotatedWith[TypedDict({'other': int, 'value': str})]]"
+        **OtherRequiredAnnotation(other=pkpp),
+        **ImplicitTotalAnnotation(value=lower),
+    ))
+
+    class OtherOptionalAnnotation(TypedDict):
+        other: NotRequired[Func[BigIntegerField[int, int]]]
+
+    reveal_type(User.objects.annotate( # N: Revealed type is "django.db.models.query.QuerySet[myapp.models.User@AnnotatedWith[TypedDict({'value': str, 'other'?: str | int})], myapp.models.User@AnnotatedWith[TypedDict({'value': str, 'other'?: str | int})]]"
+        **ImplicitTotalAnnotation(value=lower),
+        **OtherOptionalAnnotation(other=pkpp),
+    ))
+
+  installed_apps:
+    - myapp
+  files:
+    - path: myapp/__init__.py
+    - path: myapp/models.py
+      content: |
+        from django.db import models
+        class User(models.Model):
+            username = models.CharField(max_length=100)
 
 # Regression test for https://github.com/typeddjango/django-stubs/issues/3098
 # __isnull lookup on annotated fields should expect bool, not the annotation type
@@ -834,6 +917,13 @@
     reveal_type(vl_named_bare.name)  # N: Revealed type is "str"
     reveal_type(vl_named_bare.extra_id)  # N: Revealed type is "int | None"
 
+    # Annotations declared on the row only are resolved too
+    def get_row_only_qs() -> QuerySet[MyModel, AnnotatedModel]:
+        raise NotImplementedError
+
+    get_row_only_qs().filter(extra_id=1)
+    reveal_type(get_row_only_qs().values_list("extra_id").get())  # N: Revealed type is "tuple[int | None]"
+
   installed_apps:
     - myapp
   files:
@@ -917,7 +1007,7 @@
 
     # Simple method
     qs = FooModel.objects.with_bar()
-    reveal_type(qs)  # N: Revealed type is "myapp.models.FooQuerySet[myapp.models.FooModel@AnnotatedWith[TypedDict(myapp.models.BarDict, {'bar': str})], myapp.models.FooModel@AnnotatedWith[TypedDict(myapp.models.BarDict, {'bar': str})]]"
+    reveal_type(qs)  # N: Revealed type is "myapp.models.FooQuerySet[myapp.models.FooModel@AnnotatedWith[TypedDict(myapp.models.BarDict, {'bar': str})]]"
     obj = qs.get()
     reveal_type(obj.bar)  # N: Revealed type is "str"
     reveal_type(obj.name)  # N: Revealed type is "str"
@@ -925,7 +1015,7 @@
 
     # Chained methods
     qs2 = FooModel.objects.with_bar().with_baz()
-    reveal_type(qs2)  # N: Revealed type is "myapp.models.FooQuerySet[myapp.models.FooModel@AnnotatedWith[TypedDict({'bar': str, 'baz': int})], myapp.models.FooModel@AnnotatedWith[TypedDict({'bar': str, 'baz': int})]]"
+    reveal_type(qs2)  # N: Revealed type is "myapp.models.FooQuerySet[myapp.models.FooModel@AnnotatedWith[TypedDict({'bar': str, 'baz': int})]]"
     obj2 = qs2[0]
     reveal_type(obj2.bar)  # N: Revealed type is "str"
     reveal_type(obj2.baz)  # N: Revealed type is "int"
@@ -1024,8 +1114,8 @@
     from typing_extensions import reveal_type
     from myapp.models import FooModel
 
-    reveal_type(FooModel.objects.with_bar())  # N: Revealed type is "myapp.models.FooQuerySet[myapp.models.FooModel@AnnotatedWith[TypedDict(myapp.models.BarDict, {'bar': str})], myapp.models.FooModel@AnnotatedWith[TypedDict(myapp.models.BarDict, {'bar': str})]]"
-    reveal_type(FooModel.objects.with_bar().with_baz())  # N: Revealed type is "myapp.models.FooQuerySet[myapp.models.FooModel@AnnotatedWith[TypedDict({'bar': str, 'baz': str})], myapp.models.FooModel@AnnotatedWith[TypedDict({'bar': str, 'baz': str})]]"
+    reveal_type(FooModel.objects.with_bar())  # N: Revealed type is "myapp.models.FooQuerySet[myapp.models.FooModel@AnnotatedWith[TypedDict(myapp.models.BarDict, {'bar': str})]]"
+    reveal_type(FooModel.objects.with_bar().with_baz())  # N: Revealed type is "myapp.models.FooQuerySet[myapp.models.FooModel@AnnotatedWith[TypedDict({'bar': str, 'baz': str})]]"
 
     obj = FooModel.objects.with_bar().with_baz().get()
     reveal_type(obj.bar)  # N: Revealed type is "str"
@@ -1073,3 +1163,94 @@
         annotated = qs.values("id").annotate(foo=models.Max("id"))
         reveal_type(annotated)  # N: Revealed type is "django.db.models.query.QuerySet[django.db.models.base.Model, dict[str, Any]]"
         return annotated.first()
+
+# Regression test from https://github.com/typeddjango/django-stubs/pull/3068
+- case: annotate_in_generic_queryset_with_distinct_row_type_var
+  main: |
+    from typing_extensions import reveal_type
+    from myapp.models import Tag
+
+    reveal_type(Tag.objects.annotate_with_foo())  # N: Revealed type is "myapp.models.TagQuerySet[myapp.models.Tag@AnnotatedWith[TypedDict(myapp.models.AnnWithFoo, {'foo': str})], myapp.models.Tag@AnnotatedWith[TypedDict(myapp.models.AnnWithFoo, {'foo': str})]]"
+    reveal_type(Tag.objects.annotate_with_foo().get().foo)  # N: Revealed type is "str"
+  installed_apps:
+    - myapp
+  files:
+    - path: myapp/__init__.py
+    - path: myapp/models.py
+      content: |
+        from typing import TypedDict, TypeVar
+        from django.db import models
+        from django.db.models import F
+        from django_stubs_ext import WithAnnotations
+
+        class AnnWithFoo(TypedDict):
+            foo: str
+
+        M = TypeVar("M", bound=models.Model)
+        R = TypeVar("R", bound=models.Model)
+
+        class TagQuerySet(models.QuerySet[M, R]):
+            def annotate_with_foo(self) -> "TagQuerySet[WithAnnotations[M, AnnWithFoo], WithAnnotations[R, AnnWithFoo]]":
+                return self.annotate(foo=F("id"))
+
+        class Tag(models.Model):
+            name = models.CharField(max_length=10)
+            objects = TagQuerySet.as_manager()
+
+# Regression test for https://github.com/typeddjango/django-stubs/issues/3839
+- case: annotate_with_closed_typeddict
+  main: |
+    from typing import final
+    from typing_extensions import TypedDict, reveal_type
+    from django.db import models
+    from django.db.models.functions import Coalesce
+    from django_stubs_ext import WithAnnotations
+    from myapp.models import Item
+
+    @final
+    class ExtraFields(TypedDict, closed=True):
+        computed_value: int | None
+
+    @final
+    class ExtraTwoFields(TypedDict, closed=True):
+        computed_value: int | None
+        other_value: int
+
+    class OpenExtraFields(TypedDict):
+        computed_value: int | None
+
+    def get_items() -> models.QuerySet[WithAnnotations[Item, ExtraFields]]:
+        return Item.objects.annotate(
+            computed_value=Coalesce("primary_value", "fallback_value"),
+        )
+
+    def get_items_chained() -> models.QuerySet[WithAnnotations[Item, ExtraTwoFields]]:
+        return Item.objects.annotate(
+            computed_value=Coalesce("primary_value", "fallback_value"),
+        ).annotate(
+            other_value=models.Count("id"),
+        )
+
+    def get_items_open_extra() -> models.QuerySet[WithAnnotations[Item, OpenExtraFields]]:
+        return Item.objects.annotate(
+            computed_value=Coalesce("primary_value", "fallback_value"),
+            other_value=models.Count("id"),
+        )
+
+    def get_items_missing_key() -> models.QuerySet[WithAnnotations[Item, ExtraFields]]:
+        return Item.objects.annotate(  # E: Incompatible return value type (got "QuerySet[Item@AnnotatedWith[TypedDict({'other_value': int})], Item@AnnotatedWith[TypedDict({'other_value': int})]]", expected "QuerySet[Item@AnnotatedWith[ExtraFields], Item@AnnotatedWith[ExtraFields]]")  [return-value]
+            other_value=models.Count("id"),
+        )
+
+    reveal_type(get_items().get().computed_value)  # N: Revealed type is "int | None"
+  installed_apps:
+    - myapp
+  files:
+    - path: myapp/__init__.py
+    - path: myapp/models.py
+      content: |
+        from django.db import models
+
+        class Item(models.Model):
+            primary_value = models.IntegerField(null=True)
+            fallback_value = models.IntegerField(null=True)

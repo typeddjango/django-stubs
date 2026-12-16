@@ -60,6 +60,20 @@ django.utils.archive.BaseArchive.extract
 # Runtime default is the cached_property descriptor itself
 django.contrib.auth.password_validation.CommonPasswordValidator.__init__
 
+# Properties returning the wrapped file's bound methods at runtime, stubbed as methods so `File` matches file protocols
+django.core.files.utils.FileProxyMixin.fileno
+django.core.files.utils.FileProxyMixin.flush
+django.core.files.utils.FileProxyMixin.isatty
+django.core.files.utils.FileProxyMixin.read
+django.core.files.utils.FileProxyMixin.readinto
+django.core.files.utils.FileProxyMixin.readline
+django.core.files.utils.FileProxyMixin.readlines
+django.core.files.utils.FileProxyMixin.seek
+django.core.files.utils.FileProxyMixin.tell
+django.core.files.utils.FileProxyMixin.truncate
+django.core.files.utils.FileProxyMixin.write
+django.core.files.utils.FileProxyMixin.writelines
+
 # Promise is lazy, see notes in .pyi
 django.utils.functional.Promise.__init__
 django.utils.functional.Promise.__add__
@@ -278,12 +292,12 @@ django.forms.models.modelformset_factory
 # Stub-only, replicates the runtime `ManagerDescriptor` behavior of raising when
 # a manager is accessed on a model instance rather than on the model class
 django.db.models.manager.BaseManager.__get__
-django.db.models.manager.EmptyManager.__get__
 
-# Field.__get__/__set__ are stub-only for the mypy plugin, they don't exist at runtime
+# Field.__get__ is stub-only, it doesn't exist at runtime.
+# stubtest only skips `@type_check_only` functions when they are not overloaded.
 django.contrib.contenttypes.fields.GenericForeignKey.__get__
+django.contrib.contenttypes.fields.GenericRelation.__get__
 django.db.models.fields.Field.__get__
-django.db.models.fields.Field.__set__
 django.db.models.fields.files.FileField.__get__
 django.db.models.fields.files.ImageField.__get__
 django.db.models.fields.related.ForeignObject.__get__
@@ -298,3 +312,25 @@ django.utils.functional.LazyObject.__hash__
 django.utils.functional.LazyObject.__iter__
 django.utils.functional.LazyObject.__len__
 django.utils.functional.LazyObject.__str__
+
+# Added at runtime by `django_stubs_ext.monkeypatch()` in `scripts/django_tests_settings.py`
+.*\.__class_getitem__
+
+# Field constructor overloads share `**kwargs: Unpack[FieldInitKwargs]`,
+# which stubtest doesn't expand in overloads: https://github.com/python/mypy/issues/22238
+# Only classes whose runtime __init__ spells the kwargs out trip this.
+# They also report `null` as not keyword-only, which the nullable overloads need.
+django.db.models.fields.Field.__init__
+django.db.models.fields.BigIntegerField.__init__
+django.db.models.fields.BooleanField.__init__
+django.db.models.fields.DurationField.__init__
+django.db.models.fields.FloatField.__init__
+django.db.models.fields.IntegerField.__init__
+django.db.models.fields.PositiveBigIntegerField.__init__
+django.db.models.fields.PositiveIntegerField.__init__
+django.db.models.fields.PositiveSmallIntegerField.__init__
+django.db.models.fields.SlugField.__init__
+django.db.models.fields.SmallIntegerField.__init__
+django.contrib.postgres.fields.hstore.HStoreField.__init__
+# runtime has a *args passthrough the stub deliberately narrows away
+django.db.models.fields.GenericIPAddressField.__init__

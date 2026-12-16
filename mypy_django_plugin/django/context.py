@@ -1,17 +1,18 @@
 from __future__ import annotations
 
+import itertools
 import os
 import sys
 from collections import defaultdict
 from contextlib import contextmanager
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Literal
 
 from django.core.exceptions import FieldDoesNotExist, FieldError
 from django.db import models
 from django.db.models.base import Model
 from django.db.models.constants import LOOKUP_SEP
-from django.db.models.fields import AutoField, CharField, Field
+from django.db.models.fields import Field
 from django.db.models.fields.related import ForeignKey, RelatedField
 from django.db.models.fields.reverse_related import ForeignObjectRel
 from django.db.models.lookups import Exact, In
@@ -23,29 +24,20 @@ from mypy.types import Type as MypyType
 from mypy_django_plugin.exceptions import UnregisteredModelError
 from mypy_django_plugin.lib import fullnames, helpers
 
-# This import fails when `psycopg2` is not installed, avoid crashing the plugin.
-try:
-    from django.contrib.postgres.fields import ArrayField
-except ImportError:
-
-    class ArrayField:  # type: ignore[no-redef]
-        pass
-
-
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator, Mapping, Sequence
+    from collections.abc import Generator, Iterable, Iterator, Mapping, Sequence
 
     from django.apps.registry import Apps
     from django.conf import LazySettings
     from django.db.models.expressions import Expression
     from django.db.models.options import _AnyField
     from mypy.checker import TypeChecker
-    from mypy.nodes import TypeInfo
+    from mypy.nodes import Context
     from mypy.plugin import MethodContext
 
 
 @contextmanager
-def temp_environ() -> Iterator[None]:
+def temp_environ() -> Generator[None]:
     """Allow the ability to set os.environ temporarily"""
     environ = dict(os.environ)
     try:
@@ -82,37 +74,6 @@ class LookupsAreUnsupported(Exception):
     pass
 
 
-def get_field_type_from_model_type_info(info: TypeInfo | None, field_name: str) -> Instance | None:
-    if info is None:
-        return None
-    field_node = info.get(field_name)
-    if field_node is None:
-        return None
-    field_type = get_proper_type(field_node.type)
-    if not isinstance(field_type, Instance):
-        return None
-    # Field declares a set and a get type arg. Fallback to `None` when we can't find any args.
-    # Not every model attribute is a field,
-    # a reverse o2o accessor is a two arg descriptor whose args would be misread as set/get types.
-    if len(field_type.args) != 2 or not field_type.type.has_base(fullnames.FIELD_FULLNAME):
-        return None
-    return field_type
-
-
-def _get_field_set_type_from_model_type_info(info: TypeInfo | None, field_name: str) -> MypyType | None:
-    field_type = get_field_type_from_model_type_info(info, field_name)
-    if field_type is not None:
-        return field_type.args[0]
-    return None
-
-
-def _get_field_get_type_from_model_type_info(info: TypeInfo | None, field_name: str) -> MypyType | None:
-    field_type = get_field_type_from_model_type_info(info, field_name)
-    if field_type is not None:
-        return field_type.args[1]
-    return None
-
-
 class DjangoContext:
     def __init__(self, django_settings_module: str) -> None:
         self.django_settings_module = django_settings_module
@@ -138,17 +99,17 @@ class DjangoContext:
         module, _, model_cls_name = fullname.rpartition(".")
         return self.model_modules.get(module, {}).get(model_cls_name)
 
-    def get_model_fields(self, model_cls: type[Model]) -> Iterator[Field[Any, Any]]:
+    def get_model_fields(self, model_cls: type[Model]) -> Iterator[Field]:
         for field in model_cls._meta.get_fields():
             if isinstance(field, Field):
                 yield field
 
-    def get_model_foreign_keys(self, model_cls: type[Model]) -> Iterator[ForeignKey[Any, Any]]:
+    def get_model_foreign_keys(self, model_cls: type[Model]) -> Iterator[ForeignKey]:
         for field in model_cls._meta.get_fields():
             if isinstance(field, ForeignKey):
                 yield field
 
-    def get_model_related_fields(self, model_cls: type[Model]) -> Iterator[RelatedField[Any, Any]]:
+    def get_model_related_fields(self, model_cls: type[Model]) -> Iterator[RelatedField]:
         """Get model forward relations"""
         for field in model_cls._meta.get_fields():
             if isinstance(field, RelatedField):
@@ -160,7 +121,38 @@ class DjangoContext:
             if isinstance(field, ForeignObjectRel):
                 yield field
 
-    def get_field_lookup_exact_type(self, api: TypeChecker, field: _AnyField) -> MypyType:
+    def iter_related_models(self, model_cls: type[Model]) -> Iterator[tuple[str, type[Model]]]:
+        """Yield the field name and related model of each forward and reverse relation of `model_cls`.
+
+        The plugin's `get_additional_deps` and `model_relations_by_module` share it,
+        so a new dependency always changes the cache key.
+        """
+        relations: Iterable[RelatedField | ForeignObjectRel] = itertools.chain(
+            # forward relations
+            self.get_model_related_fields(model_cls),
+            # reverse relations - `related_objects` is private API (according to docstring)
+            model_cls._meta.related_objects,
+        )
+        for field in relations:
+            try:
+                related_model_cls = self.get_field_related_model_cls(field)
+            except UnregisteredModelError:
+                continue
+            yield field.name, related_model_cls
+
+    @cached_property
+    def model_relations_by_module(self) -> dict[str, list[list[str]]]:
+        """Each model module's relations as [model, field name, related model], sorted so the cache key is stable."""
+        return {
+            module: sorted(
+                [model_name, field_name, helpers.get_class_fullname(related_model_cls)]
+                for model_name, model_cls in model_classes.items()
+                for field_name, related_model_cls in self.iter_related_models(model_cls)
+            )
+            for module, model_classes in self.model_modules.items()
+        }
+
+    def get_field_lookup_exact_type(self, api: TypeChecker, field: _AnyField, context: Context) -> MypyType:
         if isinstance(field, RelatedField | ForeignObjectRel):
             related_model_cls = self.get_field_related_model_cls(field)
             rel_model_info = helpers.lookup_class_typeinfo(api, related_model_cls)
@@ -168,9 +160,11 @@ class DjangoContext:
                 return AnyType(TypeOfAny.explicit)
 
             primary_key_field = self.get_primary_key_field(related_model_cls)
-            primary_key_type = self.get_field_get_type(api, rel_model_info, primary_key_field, method="init")
+            primary_key_type = helpers.get_field_get_type(api, context, rel_model_info, primary_key_field.attname)
 
-            model_and_primary_key_type = UnionType.make_union([Instance(rel_model_info, []), primary_key_type])
+            model_and_primary_key_type = UnionType.make_union(
+                [helpers.model_instance(rel_model_info), primary_key_type]
+            )
             return make_optional_type(model_and_primary_key_type)
 
         field_info = helpers.lookup_class_typeinfo(api, field.__class__)
@@ -178,9 +172,7 @@ class DjangoContext:
             return AnyType(TypeOfAny.explicit)
         return helpers.get_private_descriptor_type(field_info, "_pyi_lookup_exact_type", is_nullable=field.null)
 
-    def get_related_target_field(
-        self, related_model_cls: type[Model], field: ForeignKey[Any, Any]
-    ) -> Field[Any, Any] | None:
+    def get_related_target_field(self, related_model_cls: type[Model], field: ForeignKey) -> Field | None:
         # ForeignKey only supports one `to_fields` item (ForeignObject supports many)
         assert len(field.to_fields) == 1
         to_field_name = field.to_fields[0]
@@ -191,39 +183,33 @@ class DjangoContext:
             return rel_field
         return self.get_primary_key_field(related_model_cls)
 
-    def get_primary_key_field(self, model_cls: type[Model]) -> Field[Any, Any]:
+    def get_primary_key_field(self, model_cls: type[Model]) -> Field:
         for field in model_cls._meta.get_fields():
-            if isinstance(field, Field):
-                if field.primary_key:
-                    return field
+            if isinstance(field, Field) and field.primary_key:
+                return field
         raise ValueError("No primary key defined")
 
-    def get_expected_types(self, api: TypeChecker, model_cls: type[Model], *, method: str) -> dict[str, MypyType]:
+    def get_expected_types(
+        self, api: TypeChecker, model_cls: type[Model], context: Context, *, method: str
+    ) -> dict[str, MypyType]:
         contenttypes_in_apps = self.apps_registry.is_installed("django.contrib.contenttypes")
+        model_info = helpers.lookup_class_typeinfo(api, model_cls)
+        is_init = method == "__init__"
 
         expected_types = {}
-        # add pk if not abstract=True
         if not model_cls._meta.abstract:
             primary_key_field = self.get_primary_key_field(model_cls)
-            field_set_type = self.get_field_set_type(api, primary_key_field, method=method)
-            expected_types["pk"] = field_set_type
+            pk_set_type = helpers.get_field_set_type(api, context, model_info, primary_key_field.attname)
+            # `Model()` may leave the pk unset until save(), auto pks already accept None via their field type
+            expected_types["pk"] = make_optional_type(pk_set_type) if is_init else pk_set_type
 
-        model_info = helpers.lookup_class_typeinfo(api, model_cls)
         for field in model_cls._meta.get_fields():
             if contenttypes_in_apps:
                 from django.contrib.contenttypes.fields import GenericForeignKey
 
                 if isinstance(field, GenericForeignKey):
-                    # it's generic, so cannot set specific model
-                    field_name = field.name
-                    gfk_info = helpers.lookup_class_typeinfo(api, field.__class__)
-                    if gfk_info is None:
-                        gfk_set_type: MypyType = AnyType(TypeOfAny.unannotated)
-                    else:
-                        gfk_set_type = helpers.get_private_descriptor_type(
-                            gfk_info, "_pyi_private_set_type", is_nullable=True
-                        )
-                    expected_types[field_name] = gfk_set_type
+                    # A GenericForeignKey can reference any model, so we can't narrow the assignment type (yet!)
+                    expected_types[field.name] = AnyType(TypeOfAny.unannotated)
                     continue
 
             if isinstance(field, Field):
@@ -233,50 +219,22 @@ class DjangoContext:
                 # recursive abstract model and we need to not crash and gracefully exit.
                 if field.related_model == "self" and model_cls._meta.abstract:  # type: ignore[comparison-overlap, unreachable]
                     continue  # type: ignore[unreachable]
-                # Try to retrieve set type from a model's TypeInfo object and fallback to retrieving it manually
-                # from django-stubs own declaration. This is to align with the setter types declared for
-                # assignment.
-                field_set_type = _get_field_set_type_from_model_type_info(
-                    model_info, field_name
-                ) or self.get_field_set_type(api, field, method=method)
-                expected_types[field_name] = field_set_type
 
-                if isinstance(field, ForeignKey):
-                    field_name = field.name
-                    foreign_key_info = helpers.lookup_class_typeinfo(api, field.__class__)
-                    if foreign_key_info is None:
-                        # maybe there's no type annotation for the field
-                        expected_types[field_name] = AnyType(TypeOfAny.unannotated)
-                        continue
-
-                    try:
-                        related_model = self.get_field_related_model_cls(field)
-                    except UnregisteredModelError:
-                        # Recognise the field but don't say anything about its type..
-                        expected_types[field_name] = AnyType(TypeOfAny.from_error)
-                        continue
-
-                    if related_model._meta.proxy_for_model is not None:
-                        related_model = related_model._meta.proxy_for_model
-
-                    related_model_info = helpers.lookup_class_typeinfo(api, related_model)
-                    if related_model_info is None:
-                        expected_types[field_name] = AnyType(TypeOfAny.unannotated)
-                        continue
-
-                    is_nullable = self.get_field_nullability(field, method)
-                    foreign_key_set_type = helpers.get_private_descriptor_type(
-                        foreign_key_info, "_pyi_private_set_type", is_nullable=is_nullable
-                    )
-                    model_set_type = helpers.convert_any_to_type(foreign_key_set_type, Instance(related_model_info, []))
-
-                    expected_types[field_name] = model_set_type
+                # Accept both `field.attname` and `field.name` when they differ (`fk_name_id` and `fk_name` for a FK)
+                names = [field_name, field.name] if field_name != field.name else [field_name]
+                for name in names:
+                    set_type: MypyType = helpers.get_field_set_type(api, context, model_info, name)
+                    if is_init and isinstance(field, ForeignKey):
+                        set_type = make_optional_type(set_type)
+                    expected_types[name] = set_type
 
         return expected_types
 
     @cached_property
     def all_registered_model_classes(self) -> set[type[models.Model]]:
-        model_classes = self.apps_registry.get_models()
+        # Mirror `Apps.get_model()`, which also resolves models that Django creates automatically
+        # (e.g. the implicit through model of a many-to-many field) and swapped-in models.
+        model_classes = self.apps_registry.get_models(include_auto_created=True, include_swapped=True)
 
         all_model_bases = set()
         for model_cls in model_classes:
@@ -299,81 +257,19 @@ class DjangoContext:
         app_label, _, model_name = label.partition(".")
         return self._model_class_fullnames_by_label_lower.get(f"{app_label}.{model_name.lower()}")
 
-    def get_field_nullability(self, field: _AnyField, method: str | None) -> bool:
-        if method in ("values", "values_list"):
-            return field.null
+    def get_model_class_by_bare_name(self, name: str, *, app_label: str | None) -> type[Model] | None:
+        """
+        Resolve a model name without an app label, as Django does for the model that declares the field:
+        https://github.com/django/django/blob/6.1.3/django/db/models/fields/related.py#L71-L72
+        """
+        if app_label is None:
+            return None
+        try:
+            return self.apps_registry.get_model(app_label, name)
+        except LookupError:
+            return None
 
-        nullable = field.null
-        if not nullable and isinstance(field, CharField) and field.blank:
-            return True
-        if method == "__init__":
-            if (isinstance(field, Field) and field.primary_key) or isinstance(field, ForeignKey):
-                return True
-        if method == "create":
-            if isinstance(field, AutoField):
-                return True
-        if isinstance(field, Field) and field.has_default():
-            return True
-        return nullable
-
-    def get_field_set_type(self, api: TypeChecker, field: _AnyField, *, method: str) -> MypyType:
-        """Get a type of __set__ for this specific Django field."""
-        target_field = field
-        if isinstance(field, ForeignKey):
-            try:
-                # We gotta be careful for exceptions when we're triggering '__get__'.
-                # Related model could very well be unresolvable
-                target_field = field.target_field
-            except ValueError:
-                return AnyType(TypeOfAny.from_error)
-
-        field_info = helpers.lookup_class_typeinfo(api, target_field.__class__)
-        if field_info is None:
-            return AnyType(TypeOfAny.from_error)
-
-        field_set_type = helpers.get_private_descriptor_type(
-            field_info, "_pyi_private_set_type", is_nullable=self.get_field_nullability(field, method)
-        )
-        if isinstance(target_field, ArrayField):
-            argument_field_type = self.get_field_set_type(api, target_field.base_field, method=method)
-            field_set_type = helpers.convert_any_to_type(field_set_type, argument_field_type)
-        return field_set_type
-
-    def get_field_get_type(
-        self,
-        api: TypeChecker,
-        model_info: TypeInfo | None,
-        field: _AnyField,
-        *,
-        method: str,
-    ) -> MypyType:
-        """Get a type of __get__ for this specific Django field."""
-        if isinstance(field, Field):
-            get_type = _get_field_get_type_from_model_type_info(model_info, getattr(field, "attname", field.name))
-            if get_type is not None:
-                return get_type
-
-        field_info = helpers.lookup_class_typeinfo(api, field.__class__)
-        if field_info is None:
-            return AnyType(TypeOfAny.unannotated)
-
-        is_nullable = self.get_field_nullability(field, method)
-        if isinstance(field, RelatedField):
-            related_model_cls = self.get_field_related_model_cls(field)
-            rel_model_info = helpers.lookup_class_typeinfo(api, related_model_cls)
-
-            if method in ("values", "values_list"):
-                primary_key_field = self.get_primary_key_field(related_model_cls)
-                return self.get_field_get_type(api, rel_model_info, primary_key_field, method=method)
-
-            model_info = helpers.lookup_class_typeinfo(api, related_model_cls)
-            if model_info is None:
-                return AnyType(TypeOfAny.unannotated)
-
-            return Instance(model_info, [])
-        return helpers.get_private_descriptor_type(field_info, "_pyi_private_get_type", is_nullable=is_nullable)
-
-    def get_field_related_model_cls(self, field: RelatedField[Any, Any] | ForeignObjectRel) -> type[Model]:
+    def get_field_related_model_cls(self, field: RelatedField | ForeignObjectRel) -> type[Model]:
         if isinstance(field, RelatedField):
             related_model_cls = field.remote_field.model
         else:
@@ -387,9 +283,10 @@ class DjangoContext:
                 # same model
                 related_model_cls = field.model
             elif "." not in related_model_cls:
-                # same file model
-                related_model_fullname = f"{field.model.__module__}.{related_model_cls}"
-                related_model_cls = self.get_model_class_by_fullname(related_model_fullname)
+                # Only an abstract model keeps a bare name: Django resolves it in the app of each concrete subclass
+                related_model_cls = self.get_model_class_by_bare_name(
+                    related_model_cls, app_label=field.model._meta.app_label
+                )
                 if related_model_cls is None:
                     raise UnregisteredModelError
             else:
@@ -480,7 +377,8 @@ class DjangoContext:
         Returns:
             The resolved type, or None if it couldn't be determined
         """
-        lookup_info = helpers.lookup_class_typeinfo(helpers.get_typechecker_api(ctx), lookup_cls)
+        api = helpers.get_typechecker_api(ctx)
+        lookup_info = helpers.lookup_class_typeinfo(api, lookup_cls)
         if lookup_info is None:
             return None
 
@@ -491,12 +389,13 @@ class DjangoContext:
                     if field is None:
                         # No field available (e.g., annotation), can't resolve further
                         return None
-                    field_info = helpers.lookup_class_typeinfo(helpers.get_typechecker_api(ctx), field.__class__)
+                    field_info = helpers.lookup_class_typeinfo(api, field.__class__)
                     if field_info is None:
                         return None
-                    return get_proper_type(
-                        helpers.get_private_descriptor_type(field_info, "_pyi_private_get_type", is_nullable=field.null)
-                    )
+                    field_type_args = helpers.get_field_type_args(helpers.fill_field_defaults(field_info, api))
+                    if field_type_args is None:
+                        return AnyType(TypeOfAny.explicit)
+                    return make_optional_type(field_type_args.get) if field.null else field_type_args.get
                 return lookup_type
 
         return None
@@ -584,10 +483,10 @@ class DjangoContext:
                 field = output_field
 
         if lookup_cls is None or issubclass(lookup_cls, Exact):
-            return self.get_field_lookup_exact_type(helpers.get_typechecker_api(ctx), field)
+            return self.get_field_lookup_exact_type(helpers.get_typechecker_api(ctx), field, ctx.context)
 
         if issubclass(lookup_cls, In):
-            exact_type = self.get_field_lookup_exact_type(helpers.get_typechecker_api(ctx), field)
+            exact_type = self.get_field_lookup_exact_type(helpers.get_typechecker_api(ctx), field, ctx.context)
             return ctx.api.named_generic_type("typing.Iterable", [exact_type])
 
         resolved_type = self._resolve_lookup_type_from_lookup_class(ctx, lookup_cls, field)

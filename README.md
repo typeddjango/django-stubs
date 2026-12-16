@@ -1,19 +1,27 @@
 <img src="https://raw.githubusercontent.com/typeddjango/django-stubs/master/logo.svg" alt="django-stubs">
 
 [![test](https://github.com/typeddjango/django-stubs/actions/workflows/test.yml/badge.svg?branch=master&event=push)](https://github.com/typeddjango/django-stubs/actions/workflows/test.yml)
-[![Checked with mypy](http://www.mypy-lang.org/static/mypy_badge.svg)](http://mypy-lang.org/)
+[![Sponsor](https://shields.io/badge/sponsor-opencollective-blue?logo=opencollective)](https://opencollective.com/typeddjangoorg/contribute)
 [![StackOverflow](https://shields.io/badge/ask-stackoverflow-orange?logo=stackoverflow)](https://stackoverflow.com/questions/tagged/django-stubs?tab=Active)
 
 This package contains [type stubs](https://www.python.org/dev/peps/pep-0561/) and a custom mypy plugin to provide more precise static types and type inference for Django framework. Django uses some Python "magic" that makes having precise types for some code patterns problematic. This is why we need this project. The final goal is to be able to get precise types for most common patterns.
 
 ## Supported type checkers
 
-- mypy: full and complete support with multiple advanced features with our custom mypy plugin
+- mypy: full and complete support with multiple advanced features with our custom mypy plugin, checked in CI
 - pyright: basic support, checked in CI
 - pyrefly: basic support, checked in CI
 - ty: basic support, checked in CI
 
 ## Installation
+
+### ty, pyrefly, pyright
+
+```bash
+pip install django-stubs
+```
+
+### MyPy
 
 ```bash
 pip install 'django-stubs[compatible-mypy]'
@@ -55,6 +63,7 @@ We rely on different `django` and `mypy` versions:
 
 | django-stubs   | Mypy version | Django version | Django partial support | Python version |
 |----------------|--------------|----------------|------------------------|----------------|
+| 6.1.3          | 1.16 - 2.4   | 6.1            | 6.0, 5.2               | 3.11 - 3.15    |
 | 6.1.2          | 1.13 - 2.4   | 6.1            | 6.0, 5.2               | 3.11 - 3.14    |
 | 6.1.1          | 1.13 - 2.3   | 6.1            | 6.0, 5.2               | 3.11 - 3.14    |
 | 6.1.0          | 1.13 - 2.3   | 6.1            | 6.0, 5.2               | 3.11 - 3.14    |
@@ -81,6 +90,12 @@ We rely on different `django` and `mypy` versions:
 
 What "partial" support means, and why we don't pin to the exact Django/mypy version, is explained in
 https://github.com/typeddjango/django-stubs/discussions/2101#discussioncomment-9276632.
+
+## Sponsors
+
+[![Sponsors](https://opencollective.com/typeddjangoorg/tiers/sponsors.svg?width=890)](https://opencollective.com/typeddjangoorg)
+
+[![Backers](https://opencollective.com/typeddjangoorg/tiers/backers.svg?width=890&avatarHeight=35)](https://opencollective.com/typeddjangoorg)
 
 ## Features
 
@@ -139,20 +154,39 @@ The supported settings are:
 
 ## FAQ
 
+<details>
+<summary>
+
 ### Is this an official Django project?
+
+</summary>
 
 No, it is not. We are independent from Django at the moment.
 There's a [proposal](https://github.com/django/deps/pull/65) to merge our project into the Django itself.
 You can show your support by liking the PR.
 
+</details>
+
+<details>
+<summary>
+
 ### Is it safe to use this in production?
+
+</summary>
 
 Yes, it is! This project does not affect your runtime at all.
 It only affects `mypy` type checking process.
 
 But, it does not make any sense to use this project without `mypy`.
 
+</details>
+
+<details>
+<summary>
+
 ### mypy crashes when I run it with this plugin installed
+
+</summary>
 
 The current implementation uses Django's runtime to extract information about models, so it might crash if your installed apps or `models.py` are broken.
 
@@ -160,10 +194,17 @@ In other words, if your `manage.py runserver` crashes, mypy will crash too.
 You can also run `mypy` with [`--tb`](https://mypy.readthedocs.io/en/stable/command_line.html#cmdoption-mypy-show-traceback)
 option to get extra information about the error.
 
+</details>
+
+<details>
+<summary>
+
 ### I cannot use QuerySet or Manager with type annotations
 
+</summary>
+
 You can get a `TypeError: 'type' object is not subscriptable`
-when you will try to use `QuerySet[MyModel]`, `Manager[MyModel]` or some other Django-based Generic types.
+when you will try to use `QuerySet[MyModel]`, `Manager[MyModel, MyQuerySet]` or some other Django-based Generic types.
 
 This happens because these Django classes do not support [`__class_getitem__`](https://www.python.org/dev/peps/pep-0560/#class-getitem) magic method in runtime.
 
@@ -205,9 +246,16 @@ This happens because these Django classes do not support [`__class_getitem__`](h
     ```
 
 
-2. You can use strings instead: `'QuerySet[MyModel]'` and `'Manager[MyModel]'`, this way it will work as a type for `mypy` and as a regular `str` in runtime.
+2. You can use strings instead: `'QuerySet[MyModel]'` and `'Manager[MyModel, MyQuerySet]'`, this way it will work as a type for `mypy` and as a regular `str` in runtime.
+
+</details>
+
+<details>
+<summary>
 
 ### How can I create a HttpRequest that's guaranteed to have an authenticated user?
+
+</summary>
 
 Django's built in [`HttpRequest`](https://docs.djangoproject.com/en/stable/ref/request-response/#django.http.HttpRequest) has the attribute `user` that resolves to the type `User | AnonymousUser` where `User` is the user model specified by the `AUTH_USER_MODEL` setting.
 
@@ -224,7 +272,14 @@ class AuthenticatedHttpRequest(HttpRequest):
 
 And then use `AuthenticatedHttpRequest` instead of the standard `HttpRequest` for when you know that the user is authenticated. For example in views using the `@login_required` decorator.
 
+</details>
+
+<details>
+<summary>
+
 ### Why am I getting incompatible return type errors on my custom managers?
+
+</summary>
 
 If you declare your custom managers without generics and override built-in
 methods you might see an error message about incompatible error messages,
@@ -234,7 +289,7 @@ something like this:
 from django.db import models
 
 
-class MyManager(model.Manager):
+class MyManager(models.Manager):
     def create(self, **kwargs) -> "MyModel":
         pass
 ```
@@ -252,7 +307,108 @@ should declare your manager with your model as the type variable:
 class MyManager(models.Manager["MyModel"]): ...
 ```
 
+The same applies to a manager that overrides `get_queryset` with a custom queryset, which is
+also generic. Declared without generics:
+
+```python
+class MyQuerySet(models.QuerySet): ...
+
+
+class MyManager(models.Manager):
+    def get_queryset(self) -> MyQuerySet:
+        return MyQuerySet(self.model, using=self._db)
+```
+
+you get a similar error:
+
+> error: Return type "MyQuerySet[Any, Any]" of "get_queryset" incompatible with return type "_QS" in supertype "django.db.models.manager.BaseManager"
+
+To fix this issue, pass the model to **both** the queryset and the manager, and the queryset to the manager:
+
+```python
+class MyQuerySet(models.QuerySet["MyModel"]): ...
+
+
+class MyManager(models.Manager["MyModel", MyQuerySet]):
+    def get_queryset(self) -> MyQuerySet:
+        return MyQuerySet(self.model, using=self._db)
+```
+
+If one manager is shared by several models, keep the model as a type variable and bind it
+in a per-model subclass, which every type checker understands without the plugin:
+
+```python
+from typing import TypeVar
+
+_M = TypeVar("_M", bound=models.Model)
+
+
+class MyQuerySet(models.QuerySet[_M]): ...
+
+
+class MyManager(models.Manager[_M, MyQuerySet[_M]]):
+    def get_queryset(self) -> MyQuerySet[_M]:
+        return MyQuerySet(self.model, using=self._db)
+
+
+class BookManager(MyManager["Book"]): ...
+
+
+class Book(models.Model):
+    objects = BookManager()  # Book.objects.filter() is MyQuerySet[Book]
+```
+
+> [!NOTE]
+> More generally, specifying generics is **required** to get proper type-checking around django's ORM.
+> Once your managers are parametrized, chains such as `Book.objects.filter(...)` become precisely typed,
+> so code that used to go through `Any` (for instance attributes added by `annotate` inside a queryset
+> method) may now report errors that were previously hidden.
+
+</details>
+
+<details>
+<summary>
+
+### Why are my custom queryset methods lost after `values()` or `values_list()`?
+
+</summary>
+
+These methods change the row type of the queryset, so they return a plain `QuerySet` by default.
+To keep your custom queryset class, give it a row type variable defaulting to the model:
+
+```python
+from typing_extensions import Self, TypeVar
+
+_M = TypeVar("_M", bound=models.Model)
+_Row = TypeVar("_Row", default=_M)
+
+
+class BookQuerySet(models.QuerySet[_M, _Row]):
+    def published(self) -> Self:
+        return self.filter(is_published=True)
+
+
+class Book(models.Model):
+    title = models.CharField(max_length=100)
+    is_published = models.BooleanField()
+    objects = BookQuerySet.as_manager()
+
+
+Book.objects.values("title").published()  # BookQuerySet[Book, TypedDict({'title': str})]
+```
+
+> [!NOTE]
+> This relies on the mypy plugin. Other type checkers still return a plain `QuerySet`,
+> as typing cannot express "`Self` with another row type" ([python/typing#548](https://github.com/python/typing/issues/548)).
+
+</details>
+
+<details>
+<summary>
+
 ### How do I annotate cases where I called QuerySet.annotate?
+
+</summary>
 
 Django-stubs provides a special type, `django_stubs_ext.WithAnnotations[Model, <Annotations>]`, which indicates that
 the `Model` has been annotated, meaning it requires extra attributes on the model instance.
@@ -294,6 +450,10 @@ func(MyModel.objects.annotate(bar=Value("")).get(id=1))  # Error
 You can also use `WithAnnotations` in custom `QuerySet` methods by making the queryset generic over a
 model `TypeVar`. This way the return type stays accurate through chained calls and manager access:
 
+> [!NOTE]
+> This example relies on the mypy plugin, which types `Manager.from_queryset` and `WithAnnotations`.
+> pyright, pyrefly and ty see `Product.objects` as an unparametrized `Manager` here.
+
 ```python
 from typing import TypeVar, TypedDict
 from django.db import models
@@ -326,7 +486,14 @@ product.total_sales  # OK, int
 product.name  # OK, str
 ```
 
+</details>
+
+<details>
+<summary>
+
 ### Why am I getting incompatible argument type mentioning `_StrPromise`?
+
+</summary>
 
 The lazy translation functions of Django (such as `gettext_lazy`) return a `Promise` instead of `str`. These two types [cannot be used interchangeably](https://github.com/typeddjango/django-stubs/pull/1139#issuecomment-1232167698). The return type of these functions was therefore [changed](https://github.com/typeddjango/django-stubs/pull/689) to reflect that.
 
@@ -334,7 +501,34 @@ If you encounter this error in your own code, you can either cast the `Promise` 
 
 If this is reported on Django code, please report an issue or open a pull request to fix the type hints.
 
+</details>
+
+<details>
+<summary>
+
+### How do I annotate a test client response?
+
+</summary>
+
+The test client adds attributes such as `context`, `templates` and `json()` to its responses, so `HttpResponse` is not enough.
+Use `ClientResponse`, or `AsyncClientResponse` for `AsyncClient`, from `django-stubs-ext`:
+
+```python
+from django_stubs_ext import ClientResponse
+
+
+def assert_has_form(response: ClientResponse) -> None:
+    assert "form" in response.context
+```
+
+</details>
+
+<details>
+<summary>
+
 ### How to use a custom library to handle Django settings?
+
+</summary>
 
 Using something like [`django-split-settings`](https://github.com/wemake-services/django-split-settings) or [`django-configurations`](https://github.com/jazzband/django-configurations) will make it hard for mypy to infer your settings.
 
@@ -383,7 +577,14 @@ reveal_type(settings.EXISTS_AT_RUNTIME)  # N: Any
 reveal_type(settings.MISSING)  # E: 'Settings' object has no attribute 'MISSING'
 ```
 
+</details>
+
+<details>
+<summary>
+
 ### How to use `type[Model]` annotation with `.objects` attribute?
+
+</summary>
 
 Let's say you have a function similar to this one,
 which accepts a model type and accesses its `.object` attribute:
@@ -419,7 +620,39 @@ you are using our mypy plugin.
 
 Use this setting on your own risk, because it can hide valid errors.
 
+</details>
+
+<details>
+<summary>
+
+### How do I annotate `apps` in a `RunPython` migration?
+
+</summary>
+
+Use `StateApps`, not `Apps`:
+
+```python
+from django.db.backends.base.schema import BaseDatabaseSchemaEditor
+from django.db.migrations.state import StateApps
+
+
+def forwards(apps: StateApps, schema_editor: BaseDatabaseSchemaEditor) -> None:
+    Book = apps.get_model("myapp", "Book")  # type[Any]
+```
+
+In a migration, `get_model()` returns the model as it was at that point in your migration history,
+not the one in your current `models.py`.
+With `Apps`, our mypy plugin types it as your current model, so fields added or removed since then are typed wrong.
+With `StateApps`, it returns `type[Any]`: the historical model only exists once Django replays your migrations, which a type checker can't do.
+
+</details>
+
+<details>
+<summary>
+
 ### Do I need to annotate reverse relations?
+
+</summary>
 
 Not if you use our mypy plugin. It reads your app registry and declares every reverse accessor for you, as
 `RelatedManager[Model]`, or `ManyRelatedManager[Model, Through]` for a `ManyToManyField`.
@@ -439,61 +672,304 @@ class Article(models.Model):
 
 Make sure to import symbols from `django_stubs_ext.db.models.manager`. Django dynamically create these so they cannot be imported directly
 
+If the related model's default manager uses a custom queryset, pass it as the second argument so that
+`article.category_set.filter()` returns it rather than a plain `QuerySet`. The mypy plugin does this for you.
+
+```python
+class CategoryQuerySet(models.QuerySet["Category"]): ...
+
+
+class Article(models.Model):
+    category_set: RelatedManager[Category, CategoryQuerySet]
+```
+
+`ManyRelatedManager` does not take a queryset argument: a `ManyToManyField` accessor always returns a plain `QuerySet`.
+
+</details>
+
+<details>
+<summary>
+
 ### How to type a custom `models.Field`?
+
+</summary>
 
 > [!NOTE]
 > This require type generic support, see <a href="#i-cannot-use-queryset-or-manager-with-type-annotations">this section</a> to enable it.
 
 
 Django `models.Field` (and subclasses) are generic types with two parameters:
-- `_ST`: type that can be used when setting a value
-- `_GT`: type that will be returned when getting a value
+- `_ST_contra`: type that can be used when setting a value
+- `_GT_co`: type that will be returned when getting a value
 
-When you create a subclass, you have two options depending on how strict you want
-the type to be for consumers of your custom field.
+The `null=...` flag is resolved at the call site by the fields' constructor overloads. For ex:
+- `IntegerField()` and `IntegerField(null=False)` are an `IntegerField[float | int | str, int]`.
+- `IntegerField(null=True)` is an `IntegerField[float | int | str | None, int | None]`.
 
-1. Generic subclass:
+When defining a custom field subclass, you have to declare the type parameters' defaults yourself.
+For ex a custom integer field repeats the ones of `IntegerField`:
 
 ```python
-from typing import TypeVar, reveal_type
+from typing_extensions import TypeVar, assert_type
 from django.db import models
 
-_ST = TypeVar("_ST", contravariant=True)
-_GT = TypeVar("_GT", covariant=True)
+_ST_contra = TypeVar("_ST_contra", contravariant=True, default=float | int | str)
+_GT_co = TypeVar("_GT_co", covariant=True, default=int)
 
 
-class MyIntegerField(models.IntegerField[_ST, _GT]): ...
+class MyIntegerField(models.IntegerField[_ST_contra, _GT_co]):
+    pass
 
 
 class User(models.Model):
-    my_field = MyIntegerField()
+    custom_int = MyIntegerField()
+    custom_int_nullable = MyIntegerField(null=True)
 
 
-reveal_type(User().my_field)  # N: Revealed type is "int"
-User().my_field = "12"  # OK (because Django IntegerField allows str and will try to coerce it)
+assert_type(User().custom_int, int)
+assert_type(User().custom_int_nullable, int | None)
 ```
 
-2. Non-generic subclass (more strict):
+> [!IMPORTANT]
+> The constructor overloads inherited from `IntegerField` are not enough in two cases, where you have to redefine them yourself as shown below:
+>
+> - **With pyright, or mypy without the plugin**: they don't solve a subclass's type parameters from inherited overloads yet, so `MyIntegerField(null=True)` stays non-nullable.
+>   See [pyright#11989](https://github.com/microsoft/pyright/issues/11989) and [mypy#22395](https://github.com/python/mypy/issues/22395).
+>   A [typing spec proposal](https://discuss.python.org/t/proposal-specialize-generic-subclass-from-inherited-init-s-self-annotation/109979) was opened to settle and hopefully make this workaround unnecessary.
+> - **When the field changes the types of its parent**, for ex with `default=int` on `_ST_contra` to restrict the setter to `int`: the inherited `null=True` overload resolves to the parent's types, so the nullable field would accept `float` and `str` again.
 
 ```python
-from typing import reveal_type
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Literal, overload
+from typing_extensions import TypeVar, Unpack, assert_type, deprecated
 from django.db import models
 
+if TYPE_CHECKING:
+    # A type-check-only `TypedDict` of the keyword arguments shared by every `Field`
+    from django.db.models.fields import FieldInitKwargs
 
-# This is a non-generic subclass being very explicit
-# that it expects only int when setting values.
-class MyStrictIntegerField(models.IntegerField[int, int]): ...
+_ST_contra = TypeVar("_ST_contra", contravariant=True, default=float | int | str)
+_GT_co = TypeVar("_GT_co", covariant=True, default=int)
+
+
+class MyIntegerField(models.IntegerField[_ST_contra, _GT_co]):
+    # `MyIntegerField()` or `MyIntegerField(null=False)`: keeps the type var defaults.
+    @overload
+    def __init__(
+        self,
+        verbose_name: str | None = None,
+        name: str | None = None,
+        *,
+        null: Literal[False] = False,
+        primary_key: bool = False,
+        max_length: int | None = None,
+        db_default: Any = ...,
+        **kwargs: Unpack[FieldInitKwargs],
+    ) -> None: ...
+    # `MyIntegerField(null=True)`: the `self` annotation gives the nullable type.
+    @overload
+    def __init__(
+        self: MyIntegerField[float | int | str | None, int | None],
+        verbose_name: str | None = None,
+        name: str | None = None,
+        *,
+        null: Literal[True],
+        primary_key: bool = False,
+        max_length: int | None = None,
+        db_default: Any = ...,
+        **kwargs: Unpack[FieldInitKwargs],
+    ) -> None: ...
+    # `Sub(null=True)` for `class Sub(MyIntegerField): ...`: its bound types can't match the overload above.
+    @overload
+    def __init__(
+        self,
+        verbose_name: str | None = None,
+        name: str | None = None,
+        *,
+        null: Literal[True],
+        primary_key: bool = False,
+        max_length: int | None = None,
+        db_default: Any = ...,
+        **kwargs: Unpack[FieldInitKwargs],
+    ) -> None: ...
+    # `MyIntegerField(null=flag)` with `flag: bool`. Stays last, as `bool` also matches `True`.
+    @overload
+    @deprecated("`null` must be a literal `True` or `False` for the field type to be inferred")
+    def __init__(
+        self,
+        verbose_name: str | None = None,
+        name: str | None = None,
+        *,
+        null: bool,
+        primary_key: bool = False,
+        max_length: int | None = None,
+        db_default: Any = ...,
+        **kwargs: Unpack[FieldInitKwargs],
+    ) -> None: ...
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
 
 
 class User(models.Model):
-    my_field = MyStrictIntegerField()
+    custom_int = MyIntegerField()
+    custom_int_nullable = MyIntegerField(null=True)
 
 
-reveal_type(User().my_field)  # N: Revealed type is "int"
-User().my_field = "12"  # E: Incompatible types in assignment (expression has type "str", variable has type "int")
+assert_type(User().custom_int, int)
+assert_type(User().custom_int_nullable, int | None)
 ```
 
-See mypy section on [generic classes subclasses](https://mypy.readthedocs.io/en/stable/generics.html#defining-subclasses-of-generic-classes).
+If your field adds its own constructor arguments, declare them explicitly next to `null` in each overload.
+
+</details>
+
+<details>
+<summary>
+
+### How to type a custom `ArrayField`?
+
+</summary>
+
+`ArrayField` reads its element types from `base_field`. For ex:
+- `ArrayField(models.IntegerField())` is an `ArrayField[Sequence[float | int | str], list[int]]`.
+- `ArrayField(models.IntegerField(), null=True)` is an `ArrayField[Sequence[float | int | str] | None, list[int] | None]`.
+
+A subclass that changes the container binds the type parameters, and no longer reads the element types:
+
+```python
+from typing import Any
+from typing_extensions import assert_type
+from django.contrib.postgres.fields import ArrayField
+from django.db import models
+
+
+class SetArrayField(ArrayField[set[Any], set[Any]]):
+    pass
+
+
+class Post(models.Model):
+    tag_ids = SetArrayField(models.IntegerField())
+
+
+assert_type(Post().tag_ids, set[Any])
+```
+
+A subclass that keeps the list container follows the [custom field section](#how-to-type-a-custom-modelsfield), with `Sequence[Any]` and `list[Any]` as the type parameters' defaults.
+
+> [!IMPORTANT]
+> With pyright or mypy, even with the plugin, such a subclass reads as `list[Any]`, also when `null=True`.
+> Redefine the constructor overloads of `ArrayField`, as shown below.
+
+```python
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any, Literal, overload
+from typing_extensions import TypeVar, Unpack, assert_type, deprecated
+from django.contrib.postgres.fields import ArrayField
+from django.db import models
+
+if TYPE_CHECKING:
+    from django.db.models.fields import FieldInitKwargs
+
+_ST_contra = TypeVar("_ST_contra", contravariant=True, default=Sequence[Any])
+_GT_co = TypeVar("_GT_co", covariant=True, default=list[Any])
+_ElemST = TypeVar("_ElemST")
+_ElemGT = TypeVar("_ElemGT")
+
+
+class MyArrayField(ArrayField[_ST_contra, _GT_co]):
+    # `MyArrayField(models.IntegerField())`: the element types come from `base_field`.
+    @overload
+    def __init__(
+        self: MyArrayField[Sequence[_ElemST], list[_ElemGT]],
+        base_field: models.Field[_ElemST, _ElemGT],
+        size: int | None = None,
+        *,
+        verbose_name: str | None = None,
+        name: str | None = None,
+        null: Literal[False] = False,
+        primary_key: bool = False,
+        max_length: int | None = None,
+        db_default: Any = ...,
+        **kwargs: Unpack[FieldInitKwargs],
+    ) -> None: ...
+    # `MyArrayField(models.IntegerField(), null=True)`: the same element types, in the nullable containers.
+    @overload
+    def __init__(
+        self: MyArrayField[Sequence[_ElemST] | None, list[_ElemGT] | None],
+        base_field: models.Field[_ElemST, _ElemGT],
+        size: int | None = None,
+        *,
+        verbose_name: str | None = None,
+        name: str | None = None,
+        null: Literal[True],
+        primary_key: bool = False,
+        max_length: int | None = None,
+        db_default: Any = ...,
+        **kwargs: Unpack[FieldInitKwargs],
+    ) -> None: ...
+    # `Sub(models.IntegerField())` for `class Sub(MyArrayField[set[Any], set[Any]]): ...`: neither above matches.
+    @overload
+    def __init__(
+        self,
+        base_field: models.Field[Any, Any],
+        size: int | None = None,
+        *,
+        verbose_name: str | None = None,
+        name: str | None = None,
+        null: Literal[False] = False,
+        primary_key: bool = False,
+        max_length: int | None = None,
+        db_default: Any = ...,
+        **kwargs: Unpack[FieldInitKwargs],
+    ) -> None: ...
+    # `Sub(models.IntegerField(), null=True)` for the same subclass, kept off the deprecated overload.
+    @overload
+    def __init__(
+        self,
+        base_field: models.Field[Any, Any],
+        size: int | None = None,
+        *,
+        verbose_name: str | None = None,
+        name: str | None = None,
+        null: Literal[True],
+        primary_key: bool = False,
+        max_length: int | None = None,
+        db_default: Any = ...,
+        **kwargs: Unpack[FieldInitKwargs],
+    ) -> None: ...
+    # `MyArrayField(models.IntegerField(), null=flag)` with `flag: bool`. Stays last, as `bool` also matches `True`.
+    @overload
+    @deprecated("`null` must be a literal `True` or `False` for the field type to be inferred")
+    def __init__(
+        self,
+        base_field: models.Field[Any, Any],
+        size: int | None = None,
+        *,
+        verbose_name: str | None = None,
+        name: str | None = None,
+        null: bool,
+        primary_key: bool = False,
+        max_length: int | None = None,
+        db_default: Any = ...,
+        **kwargs: Unpack[FieldInitKwargs],
+    ) -> None: ...
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class Post(models.Model):
+    scores = MyArrayField(models.IntegerField())
+    scores_nullable = MyArrayField(models.IntegerField(), null=True)
+
+
+assert_type(Post().scores, list[int])
+assert_type(Post().scores_nullable, list[int] | None)
+```
+
+</details>
 
 ## Related projects
 

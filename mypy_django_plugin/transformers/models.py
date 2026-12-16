@@ -5,7 +5,9 @@ from functools import cached_property
 from typing import TYPE_CHECKING, Any, cast
 
 from django.db.models.fields import DateField, DateTimeField, Field
+from django.db.models.fields.related import ForeignKey
 from django.db.models.fields.reverse_related import ForeignObjectRel, ManyToManyRel, OneToOneRel
+from mypy.maptype import map_instance_to_supertype
 from mypy.nodes import (
     ARG_STAR2,
     MDEF,
@@ -21,19 +23,31 @@ from mypy.nodes import (
     TypeInfo,
     Var,
 )
-from mypy.plugins import common
+from mypy.plugins.common import add_method_to_class
 from mypy.semanal import SemanticAnalyzer
 from mypy.semanal_shared import has_placeholder
 from mypy.typeanal import TypeAnalyser
-from mypy.types import AnyType, Instance, ProperType, TypedDictType, TypeOfAny, TypeType, TypeVarType, get_proper_type
+from mypy.types import (
+    AnyType,
+    Instance,
+    ProperType,
+    ReadOnlyType,
+    RequiredType,
+    TypedDictType,
+    TypeOfAny,
+    TypeType,
+    TypeVarType,
+    get_proper_type,
+)
 from mypy.types import Type as MypyType
+from mypy.types_utils import remove_optional
 from typing_extensions import override
 
 from mypy_django_plugin.errorcodes import MANAGER_MISSING
 from mypy_django_plugin.exceptions import UnregisteredModelError
 from mypy_django_plugin.lib import fullnames, helpers
 from mypy_django_plugin.lib.fullnames import ANNOTATIONS_FULLNAME
-from mypy_django_plugin.transformers.fields import FieldDescriptorTypes, get_field_descriptor_types
+from mypy_django_plugin.transformers.fields import get_field_descriptor_types
 from mypy_django_plugin.transformers.managers import (
     MANAGER_METHODS_RETURNING_QUERYSET,
     create_manager_info_from_from_queryset_call,
@@ -46,7 +60,7 @@ if TYPE_CHECKING:
     from django.db.models import Manager, Model
     from mypy.checker import TypeChecker
     from mypy.nodes import MypyFile
-    from mypy.plugin import AnalyzeTypeContext, AttributeContext, ClassDefContext
+    from mypy.plugin import AnalyzeTypeContext, ClassDefContext
 
     from mypy_django_plugin.config import DjangoPluginConfig
     from mypy_django_plugin.django.context import DjangoContext
@@ -211,7 +225,7 @@ class AddAnnotateUtilities(ModelClassInitializer):
         class MyModel(models.Model):
             ...
 
-        class MyModel@AnnotatedWith(MyModel, django_stubs_ext.Annotations[_Annotations]):
+        class MyModel@AnnotatedWith(MyModel, django_stubs_ext.Annotations[_Annotations_co]):
             ...
     """
 
@@ -261,14 +275,13 @@ class InjectAnyAsBaseForNestedMeta(ModelClassInitializer):
     def run(self) -> None:
         meta_node = helpers.get_nested_meta_node_for_current_class(self.model_classdef.info)
         if meta_node is None:
-            return None
+            return
         meta_node.fallback_to_any = True
 
         typed_model_meta_info = self.lookup_typeinfo(fullnames.TYPED_MODEL_META_FULLNAME)
         if typed_model_meta_info and not meta_node.has_base(fullnames.TYPED_MODEL_META_FULLNAME):
             # Insert TypedModelMeta just before `object` to leverage mypy's class-body semantic analysis.
             meta_node.mro.insert(-1, typed_model_meta_info)
-        return None
 
 
 class AddDefaultPrimaryKey(ModelClassInitializer):
@@ -284,7 +297,7 @@ class AddDefaultPrimaryKey(ModelClassInitializer):
 
     def create_autofield(
         self,
-        auto_field: Field[Any, Any],
+        auto_field: Field,
         dest_name: str,
         existing_field: bool,
     ) -> None:
@@ -294,6 +307,7 @@ class AddDefaultPrimaryKey(ModelClassInitializer):
 
             set_type, get_type = get_field_descriptor_types(
                 auto_field_info,
+                self.api,
                 is_set_nullable=True,
                 is_get_nullable=False,
             )
@@ -341,16 +355,33 @@ class AddRelatedModelsId(ModelClassInitializer):
 
             try:
                 field_info = self.lookup_class_typeinfo_or_incomplete_defn_error(rel_target_field.__class__)
-            except helpers.IncompleteDefnException as exc:
+            except helpers.IncompleteDefnException:
                 if not self.api.final_iteration:
-                    raise exc
+                    raise
                 continue
 
-            is_nullable = self.django_context.get_field_nullability(field, None)
             set_type, get_type = get_field_descriptor_types(
-                field_info, is_set_nullable=is_nullable, is_get_nullable=is_nullable
+                field_info, self.api, is_set_nullable=field.null, is_get_nullable=field.null
             )
+            if not field.null:
+                set_type = remove_optional(set_type)
             self.add_new_var_to_model_class(field.attname, Instance(field_info, [set_type, get_type]))
+
+
+class AddCustomAttnames(ModelClassInitializer):
+    @override
+    def run_with_model_cls(self, model_cls: type[Model]) -> None:
+        for field in self.django_context.get_model_fields(model_cls):
+            # Foreign keys get their attname attribute from `AddRelatedModelsId`
+            if field.attname == field.name or isinstance(field, ForeignKey):
+                continue
+
+            field_info = self.lookup_class_typeinfo_or_incomplete_defn_error(field.__class__)
+            set_type, get_type = get_field_descriptor_types(
+                field_info, self.api, is_set_nullable=field.null, is_get_nullable=field.null
+            )
+            base_field_info = self.lookup_typeinfo_or_incomplete_defn_error(fullnames.FIELD_FULLNAME)
+            self.add_new_var_to_model_class(field.attname, Instance(base_field_info, [set_type, get_type]))
 
 
 class AddManagers(ModelClassInitializer):
@@ -370,9 +401,23 @@ class AddManagers(ModelClassInitializer):
             return
 
         assert manager_info is not None
-        # Reparameterize dynamically created manager with model type
-        manager_type = helpers.fill_manager(manager_info, Instance(self.model_classdef.info, []))
+        assert self.model_classdef.info.self_type is not None
+        manager_type = helpers.fill_instance(manager_info, [self.model_classdef.info.self_type])
         self.add_new_var_to_model_class(manager_name, manager_type, is_classvar=True)
+
+    @override
+    def run(self) -> None:
+        model_cls = self.django_context.get_model_class_by_fullname(self.model_classdef.fullname)
+        if model_cls is not None:
+            self.run_with_model_cls(model_cls)
+        elif not self.is_model_abstract and self.model_classdef.info.get("objects") is None:
+            # The app registry can't see this model, so its managers are unknown. Declare the default
+            # `objects` the stubs' `ModelBase.__getattr__` would, as `MetaclassAdjustments` removes it for mypy.
+            # See https://github.com/typeddjango/django-stubs/issues/1744
+            manager_info = self.lookup_typeinfo_or_incomplete_defn_error(fullnames.MANAGER_CLASS_FULLNAME)
+            assert self.model_classdef.info.self_type is not None
+            manager_type = helpers.fill_instance(manager_info, [self.model_classdef.info.self_type])
+            self.add_new_var_to_model_class("objects", manager_type, is_classvar=True)
 
     @override
     def run_with_model_cls(self, model_cls: type[Model]) -> None:
@@ -398,7 +443,7 @@ class AddManagers(ModelClassInitializer):
                 continue
 
             assert self.model_classdef.info.self_type is not None
-            manager_type = helpers.fill_manager(manager_info, self.model_classdef.info.self_type)
+            manager_type = helpers.fill_instance(manager_info, [self.model_classdef.info.self_type])
             self.add_new_var_to_model_class(manager_name, manager_type, is_classvar=True)
 
         if incomplete_manager_defs:
@@ -415,7 +460,7 @@ class AddManagers(ModelClassInitializer):
                 fallback_manager_info = self.get_or_create_manager_with_any_fallback()
                 if fallback_manager_info is not None:
                     assert self.model_classdef.info.self_type is not None
-                    manager_type = helpers.fill_manager(fallback_manager_info, self.model_classdef.info.self_type)
+                    manager_type = helpers.fill_instance(fallback_manager_info, [self.model_classdef.info.self_type])
                     self.add_new_var_to_model_class(manager_name, manager_type, is_classvar=True)
 
                 # Find expression for e.g. `objects = SomeManager()`
@@ -479,14 +524,14 @@ class AddDefaultManagerAttribute(ModelClassInitializer):
     @override
     def run_with_model_cls(self, model_cls: type[Model]) -> None:
         if "_default_manager" in self.model_classdef.info.names:
-            return None
+            return
 
         default_manager_cls = model_cls._meta.default_manager.__class__
         default_manager_fullname = helpers.get_class_fullname(default_manager_cls)
 
         try:
             default_manager_info = self.lookup_typeinfo_or_incomplete_defn_error(default_manager_fullname)
-        except helpers.IncompleteDefnException as exc:
+        except helpers.IncompleteDefnException:
             # Check if default manager could be a generated manager
             base_manager_fullname = helpers.get_class_fullname(default_manager_cls.__bases__[0])
             generated_manager_info = self.get_generated_manager_info(default_manager_fullname, base_manager_fullname)
@@ -494,11 +539,13 @@ class AddDefaultManagerAttribute(ModelClassInitializer):
                 # Manager doesn't appear to be generated. Unless we're on the final round,
                 # see if another round could help figuring out the default manager type
                 if not self.api.final_iteration:
-                    raise exc
-                return None
+                    raise
+                return
             default_manager_info = generated_manager_info
 
-        default_manager = helpers.fill_manager(default_manager_info, Instance(self.model_classdef.info, []))
+        default_manager = helpers.fill_instance(
+            default_manager_info, [helpers.model_instance(self.model_classdef.info)]
+        )
         self.add_new_var_to_model_class("_default_manager", default_manager, is_classvar=True)
 
 
@@ -531,7 +578,7 @@ class AddReverseLookups(ModelClassInitializer):
                     attname,
                     Instance(
                         self.reverse_one_to_one_descriptor,
-                        [Instance(self.model_classdef.info, []), Instance(to_model_info, [])],
+                        [helpers.model_instance(self.model_classdef.info), helpers.model_instance(to_model_info)],
                     ),
                 )
             return
@@ -547,7 +594,8 @@ class AddReverseLookups(ModelClassInitializer):
                 self.add_new_var_to_model_class(
                     attname,
                     Instance(
-                        self.many_to_many_descriptor, [Instance(to_model_info, []), Instance(through_model_info, [])]
+                        self.many_to_many_descriptor,
+                        [helpers.model_instance(to_model_info), helpers.model_instance(through_model_info)],
                     ),
                     is_classvar=True,
                 )
@@ -555,7 +603,9 @@ class AddReverseLookups(ModelClassInitializer):
         if not reverse_lookup_declared:
             # ManyToOneRel
             self.add_new_var_to_model_class(
-                attname, Instance(self.reverse_many_to_one_descriptor, [Instance(to_model_info, [])]), is_classvar=True
+                attname,
+                helpers.fill_instance(self.reverse_many_to_one_descriptor, [helpers.model_instance(to_model_info)]),
+                is_classvar=True,
             )
 
         related_manager_info = self.lookup_typeinfo_or_incomplete_defn_error(fullnames.RELATED_MANAGER_CLASS)
@@ -596,8 +646,15 @@ class AddReverseLookups(ModelClassInitializer):
             return
 
         # Create a reverse manager subclassed from the default manager of the related
-        # model and 'RelatedManager'
-        related_manager = Instance(related_manager_info, [Instance(to_model_info, [])])
+        # model and 'RelatedManager', sharing the default manager's queryset so both bases agree on `_QS_co`
+        base_manager_info = self.lookup_typeinfo_or_incomplete_defn_error(fullnames.BASE_MANAGER_CLASS_FULLNAME)
+        default_manager_queryset = map_instance_to_supertype(default_manager_type, base_manager_info).args[1]
+        if has_placeholder(default_manager_queryset):
+            # The default manager's bases still hold a forward reference, e.g. `Manager["MyModel"]`.
+            raise helpers.IncompleteDefnException()
+        related_manager = Instance(
+            related_manager_info, [helpers.model_instance(to_model_info), default_manager_queryset]
+        )
         # The reverse manager is based on the related model's manager, so it makes most sense to add the new
         # related manager in that module
         new_related_manager_info = helpers.add_new_class_for_module(
@@ -633,39 +690,53 @@ class AddExtraFieldMethods(ModelClassInitializer):
         # get_FOO_display for choices
         for field in self.django_context.get_model_fields(model_cls):
             if field.choices:
-                info = self.lookup_typeinfo_or_incomplete_defn_error("builtins.str")
-                return_type = Instance(info, [])
-                common.add_method(self.ctx, name=f"get_{field.attname}_display", args=[], return_type=return_type)
+                add_method_to_class(
+                    self.api,
+                    self.model_classdef,
+                    name=f"get_{field.attname}_display",
+                    args=[],
+                    return_type=self.api.named_type("builtins.str"),
+                )
 
         # get_next_by, get_previous_by for Date, DateTime
+        info = self.model_classdef.info
+        # Another row's type args are unknown, `Self` would bind the receiver's.
+        self_type = None if info.type_vars else info.self_type
+        return_type = helpers.model_instance(info) if self_type is None else self_type
         for field in self.django_context.get_model_fields(model_cls):
             if isinstance(field, DateField | DateTimeField) and not field.null:
-                return_type = Instance(self.model_classdef.info, [])
-                common.add_method(
-                    self.ctx,
+                kwargs_type = self.api.named_type("builtins.object")
+                add_method_to_class(
+                    self.api,
+                    self.model_classdef,
                     name=f"get_next_by_{field.attname}",
                     args=[
                         Argument(
-                            Var("kwargs", AnyType(TypeOfAny.implementation_artifact)),
-                            AnyType(TypeOfAny.implementation_artifact),
+                            Var("kwargs", kwargs_type),
+                            kwargs_type,
                             initializer=None,
                             kind=ARG_STAR2,
                         )
                     ],
                     return_type=return_type,
+                    self_type=self_type,
+                    tvar_def=self_type,
                 )
-                common.add_method(
-                    self.ctx,
+                add_method_to_class(
+                    self.api,
+                    self.model_classdef,
                     name=f"get_previous_by_{field.attname}",
                     args=[
                         Argument(
-                            Var("kwargs", AnyType(TypeOfAny.implementation_artifact)),
-                            AnyType(TypeOfAny.implementation_artifact),
+                            Var("kwargs", kwargs_type),
+                            kwargs_type,
                             initializer=None,
                             kind=ARG_STAR2,
                         )
                     ],
                     return_type=return_type,
+                    self_type=self_type,
+                    tvar_def=self_type,
                 )
 
 
@@ -762,10 +833,10 @@ class ProcessManyToManyFields(ModelClassInitializer):
                     helpers.add_new_sym_for_info(
                         self.model_classdef.info,
                         name=m2m_field_name,
-                        sym_type=Instance(self.m2m_field, [args.to.model, Instance(through_model, [])]),
+                        sym_type=Instance(self.m2m_field, [args.to.model, helpers.model_instance(through_model)]),
                     )
                 # Create a 'ManyRelatedManager' class for the processed model
-                self.create_many_related_manager(Instance(self.model_classdef.info, []))
+                self.create_many_related_manager(helpers.model_instance(self.model_classdef.info))
                 if isinstance(args.to.model, Instance):
                     # Create a 'ManyRelatedManager' class for the related model
                     self.create_many_related_manager(args.to.model)
@@ -777,7 +848,7 @@ class ProcessManyToManyFields(ModelClassInitializer):
             raise helpers.IncompleteDefnException()
         return Instance(
             default_pk_field,
-            list(get_field_descriptor_types(default_pk_field, is_set_nullable=True, is_get_nullable=False)),
+            list(get_field_descriptor_types(default_pk_field, self.api, is_set_nullable=False, is_get_nullable=False)),
         )
 
     @cached_property
@@ -813,8 +884,11 @@ class ProcessManyToManyFields(ModelClassInitializer):
         return info
 
     @cached_property
-    def fk_field_types(self) -> FieldDescriptorTypes:
-        return get_field_descriptor_types(self.fk_field, is_set_nullable=False, is_get_nullable=False)
+    def fk_field_instance(self) -> Instance:
+        set_type, get_type = get_field_descriptor_types(
+            self.fk_field, self.api, is_set_nullable=False, is_get_nullable=False
+        )
+        return Instance(self.fk_field, [set_type, get_type])
 
     @cached_property
     def many_related_manager(self) -> TypeInfo:
@@ -825,13 +899,11 @@ class ProcessManyToManyFields(ModelClassInitializer):
         Get a primary key instance of provided model's type info. If primary key can't be resolved,
         return a default declaration.
         """
-        contains_from_pk_info = model.get_containing_type_info("pk")
-        if contains_from_pk_info is not None:
-            pk = contains_from_pk_info.names["pk"].node
-            if isinstance(pk, Var):
-                pk_type = get_proper_type(pk.type)
-                if isinstance(pk_type, Instance):
-                    return pk_type
+        pk_sym = model.get("pk")
+        if pk_sym is not None and isinstance(pk_sym.node, Var):
+            pk_type = get_proper_type(pk_sym.node.type)
+            if isinstance(pk_type, Instance):
+                return pk_type
         return self.default_pk_instance
 
     def create_through_table_class(
@@ -862,16 +934,13 @@ class ProcessManyToManyFields(ModelClassInitializer):
         helpers.add_new_sym_for_info(through_model, name="id", sym_type=self.default_pk_instance.copy_modified())
         # Add the foreign key to the model containing the 'ManyToManyField' call:
         # <containing_model> or from_<model>
+        containing_model_type = helpers.model_instance(self.model_classdef.info)
         from_name = f"from_{self.model_classdef.name.lower()}" if m2m_args.to.self else self.model_classdef.name.lower()
         helpers.add_new_sym_for_info(
             through_model,
             name=from_name,
-            sym_type=Instance(
-                self.fk_field,
-                [
-                    helpers.convert_any_to_type(self.fk_field_types.set, Instance(self.model_classdef.info, [])),
-                    helpers.convert_any_to_type(self.fk_field_types.get, Instance(self.model_classdef.info, [])),
-                ],
+            sym_type=helpers.reparametrize_field_type(
+                self.fk_field_instance, set_type=containing_model_type, get_type=containing_model_type
             ),
         )
         # Add the foreign key's '_id' field: <containing_model>_id or from_<model>_id
@@ -887,12 +956,8 @@ class ProcessManyToManyFields(ModelClassInitializer):
         helpers.add_new_sym_for_info(
             through_model,
             name=to_name,
-            sym_type=Instance(
-                self.fk_field,
-                [
-                    helpers.convert_any_to_type(self.fk_field_types.set, m2m_args.to.model),
-                    helpers.convert_any_to_type(self.fk_field_types.get, m2m_args.to.model),
-                ],
+            sym_type=helpers.reparametrize_field_type(
+                self.fk_field_instance, set_type=m2m_args.to.model, get_type=m2m_args.to.model
             ),
         )
         # Add the foreign key's '_id' field: <other_model>_id or to_<model>_id
@@ -907,7 +972,7 @@ class ProcessManyToManyFields(ModelClassInitializer):
                 helpers.add_new_sym_for_info(
                     through_model,
                     name=name,
-                    sym_type=Instance(self.manager_info, [Instance(through_model, [])]),
+                    sym_type=helpers.fill_instance(self.manager_info, [Instance(through_model, [])]),
                     is_classvar=True,
                 )
 
@@ -1040,11 +1105,13 @@ class MetaclassAdjustments(ModelClassInitializer):
                 helpers.get_semanal_api(ctx), fullnames.MANAGER_CLASS_FULLNAME
             )
             if manager is not None:
-                helpers.add_new_sym_for_info(
-                    ctx.cls.info,
-                    name="objects",
-                    sym_type=Instance(manager, [Instance(ctx.cls.info, [])]),
-                )
+                try:
+                    objects = helpers.fill_instance(manager, [helpers.model_instance(ctx.cls.info)])
+                except helpers.IncompleteDefnException:
+                    if not ctx.api.final_iteration:
+                        ctx.api.defer()
+                    return
+                helpers.add_new_sym_for_info(ctx.cls.info, name="objects", sym_type=objects)
             return
 
         for attr_name in ["DoesNotExist", "NotUpdated", "MultipleObjectsReturned"]:
@@ -1109,12 +1176,20 @@ class MetaclassAdjustments(ModelClassInitializer):
 
 
 def process_model_class(ctx: ClassDefContext, django_context: DjangoContext) -> None:
+    # A generic model whose type variable is bounded by a not yet analysed class (e.g. a forward
+    # reference) still has a `PlaceholderType` bound. Types built from it, such as the manager's
+    # `Self`, would keep that placeholder and fail to serialize, so wait for a later iteration.
+    if not ctx.api.final_iteration and helpers.has_placeholder_type_vars(ctx.cls.info):
+        ctx.api.defer()
+        return
+
     initializers = [
         AddAnnotateUtilities,
         InjectAnyAsBaseForNestedMeta,
         AddDefaultPrimaryKey,
         AddPrimaryKeyAlias,
         AddRelatedModelsId,
+        AddCustomAttnames,
         AddManagers,
         AddDefaultManagerAttribute,
         AddReverseLookups,
@@ -1130,10 +1205,22 @@ def process_model_class(ctx: ClassDefContext, django_context: DjangoContext) -> 
                 ctx.api.defer()
 
 
-def set_auth_user_model_boolean_fields(ctx: AttributeContext, django_context: DjangoContext) -> MypyType:
-    boolinfo = helpers.lookup_class_typeinfo(helpers.get_typechecker_api(ctx), bool)
-    assert boolinfo is not None
-    return Instance(boolinfo, [])
+# The transient wrappers mypy puts around TypedDict items. They are not proper types, so
+# `get_proper_type` raises on them, and mypy's own TypedDict analyser is what consumes them.
+TYPED_DICT_ITEM_TYPES = (ReadOnlyType, RequiredType)
+
+
+def _analyze_and_unwrap(ctx: AnalyzeTypeContext, type_expr: MypyType) -> ProperType | ReadOnlyType | RequiredType:
+    """
+    Analyses a type argument, unwrapping it to a `ProperType` where that is safe.
+
+    TypedDict item modifiers are left to mypy's own TypedDict analyser, so they are returned
+    untouched instead of being passed to `get_proper_type`, which raises on them.
+    """
+    analyzed_type = ctx.api.analyze_type(type_expr)
+    if isinstance(analyzed_type, TYPED_DICT_ITEM_TYPES):
+        return analyzed_type
+    return get_proper_type(analyzed_type)
 
 
 def handle_annotated_type(ctx: AnalyzeTypeContext, fullname: str) -> MypyType:
@@ -1145,23 +1232,26 @@ def handle_annotated_type(ctx: AnalyzeTypeContext, fullname: str) -> MypyType:
     args = ctx.type.args
     if not args:
         return AnyType(TypeOfAny.from_omitted_generics) if is_with_annotations else ctx.type
-    type_arg = get_proper_type(ctx.api.analyze_type(args[0]))
-    if not isinstance(type_arg, Instance) or not helpers.is_model_type(type_arg.type):
-        if isinstance(type_arg, TypeVarType):
-            # When the first arg is a TypeVar bounded by a Model (e.g. WithAnnotations[_Model, BarDict]),
-            # use the upper bound to look up @AnnotatedWith. The method hook
-            # (merge_annotations_from_custom_method) will later replace it with the actual concrete model.
-            upper = get_proper_type(type_arg.upper_bound)
-            if isinstance(upper, Instance) and helpers.is_model_type(upper.type):
-                type_arg = upper
-            else:
-                return type_arg
-        else:
-            return type_arg
+    type_arg = _analyze_and_unwrap(ctx, args[0])
+    if not isinstance(type_arg, ProperType):
+        # TypedDict item modifiers are not model types; they belong to mypy's TypedDict
+        # analyser and are returned as they came in.
+        return type_arg
+    # A TypeVar bounded by a Model (e.g. WithAnnotations[_Model, BarDict]) is looked up through its upper bound.
+    # The method hook (merge_annotations_from_custom_method) later replaces it with the concrete model.
+    model = helpers.get_model_instance(type_arg)
+    if model is None:
+        return type_arg
+    type_arg = model
 
     fields_dict = None
     if len(args) > 1:
-        second_arg_type = get_proper_type(ctx.api.analyze_type(args[1]))
+        # `args[1]` is the annotations argument. mypy accepts a TypedDict item modifier
+        # there, where it means nothing, so it is dropped instead of asserted away: a
+        # strict assertion would turn that accepted code into an internal error.
+        second_arg_type = _analyze_and_unwrap(ctx, args[1])
+        if not isinstance(second_arg_type, ProperType):
+            return type_arg
         if isinstance(second_arg_type, TypedDictType) and is_with_annotations:
             fields_dict = second_arg_type
         elif isinstance(second_arg_type, Instance) and second_arg_type.type.fullname == ANNOTATIONS_FULLNAME:
@@ -1187,6 +1277,11 @@ def get_annotated_type(
     """
     Get a model type that can be used to represent an annotated model
     """
+    if getattr(fields_dict, "is_closed", False):
+        # `.annotate()` synthesizes open anonymous TypedDicts so chained annotations
+        # remain assignable; strip `closed=True` from user-supplied TypedDicts so
+        # `WithAnnotations[Model, ClosedTD]` still matches `.annotate(...)`.
+        fields_dict = fields_dict.copy_modified(is_closed=False)
     extra_attrs = helpers.merge_extra_attrs(model_type.extra_attrs, new_attrs=fields_dict.items)
 
     annotated_model: TypeInfo | None

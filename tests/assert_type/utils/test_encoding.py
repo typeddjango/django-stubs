@@ -6,6 +6,7 @@ from typing import Any, assert_type
 from django.utils.encoding import force_bytes, force_str, smart_bytes, smart_str
 
 not_literal_int: int = 123
+not_naive_datetime: dt.datetime = dt.datetime.now(dt.UTC)
 
 
 def test_any_input() -> None:
@@ -30,7 +31,7 @@ def test_force_str() -> None:
     assert_type(force_str(not_literal_int, strings_only=True), int)
     assert_type(force_str(dt.time(9, 50), strings_only=True), dt.time)
     assert_type(force_str(dt.date(2026, 5, 31), strings_only=True), dt.date)
-    assert_type(force_str(dt.datetime.now(dt.UTC), strings_only=True), dt.datetime)
+    assert_type(force_str(not_naive_datetime, strings_only=True), dt.datetime)
     assert_type(force_str("foo"), str)
     assert_type(force_str("foo", strings_only=True), str)  # ty: ignore[type-assertion-failure]
     assert_type(force_str(S("foo"), strings_only=True), S)
@@ -41,7 +42,7 @@ def test_smart_bytes() -> None:
     assert_type(smart_bytes(not_literal_int, strings_only=True), int)
     assert_type(smart_bytes(dt.time(9, 50), strings_only=True), dt.time)
     assert_type(smart_bytes(dt.date(2026, 5, 31), strings_only=True), dt.date)
-    assert_type(smart_bytes(dt.datetime.now(dt.UTC), strings_only=True), dt.datetime)
+    assert_type(smart_bytes(not_naive_datetime, strings_only=True), dt.datetime)
 
 
 def test_smart_str() -> None:
@@ -49,7 +50,7 @@ def test_smart_str() -> None:
     assert_type(smart_str(not_literal_int, strings_only=True), int)
     assert_type(smart_str(dt.time(9, 50), strings_only=True), dt.time)
     assert_type(smart_str(dt.date(2026, 5, 31), strings_only=True), dt.date)
-    assert_type(smart_str(dt.datetime.now(dt.UTC), strings_only=True), dt.datetime)
+    assert_type(smart_str(not_naive_datetime, strings_only=True), dt.datetime)
     assert_type(smart_str("foo"), str)
     assert_type(smart_str("foo", strings_only=True), str)  # ty: ignore[type-assertion-failure]
     assert_type(smart_str(S("foo"), strings_only=True), S)
