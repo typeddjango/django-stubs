@@ -186,7 +186,7 @@ class Field(RegisterLookupMixin, Generic[_ST_contra, _GT_co]):
         **kwargs: Unpack[FieldInitKwargs],
     ) -> None: ...
     # No `@type_check_only`: mypy rejects a decorated `__set__` in `dataclass_transform` classes.
-    # https://github.com/typeddjango/django-stubs/issues/3937
+    # https://github.com/python/mypy/pull/15006
     def __set__(self, instance: object, value: _ST_contra | Combinable) -> None: ...
     # class access
     @overload

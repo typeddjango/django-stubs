@@ -304,7 +304,7 @@ django.db.models.fields.related.ForeignObject.__get__
 django.db.models.fields.related.ManyToManyField.__get__
 django.db.models.fields.related.OneToOneField.__get__
 
-# Stub-only too, but it can't be `@type_check_only`: https://github.com/typeddjango/django-stubs/issues/3937
+# Stub-only too, but it can't be `@type_check_only`: https://github.com/python/mypy/pull/15006
 django.db.models.fields.Field.__set__
 
 # These are dynamically added at runtime with loose types
