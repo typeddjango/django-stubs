@@ -12,7 +12,7 @@ from django.db.models.fields import _ErrorMessagesDict, _ErrorMessagesMapping
 from django.forms.boundfield import BoundField
 from django.forms.forms import BaseForm
 from django.forms.widgets import Widget
-from django.utils.choices import CallableChoiceIterator, _ChoicesCallable, _ChoicesInput
+from django.utils.choices import CallableChoiceIterator, _ChoicesCallable, _ChoicesInput, BaseChoiceIterator
 from django.utils.datastructures import _PropertyDescriptor
 from django.utils.functional import _StrOrPromise
 from typing_extensions import override
@@ -364,7 +364,7 @@ class NullBooleanField(BooleanField):
 class ChoiceField(Field):
     choices: _PropertyDescriptor[
         _ChoicesInput | _ChoicesCallable | CallableChoiceIterator,
-        _ChoicesInput | CallableChoiceIterator,
+        _ChoicesInput | CallableChoiceIterator | BaseChoiceIterator,
     ]
     widget: _ClassLevelWidgetT
     def __init__(
