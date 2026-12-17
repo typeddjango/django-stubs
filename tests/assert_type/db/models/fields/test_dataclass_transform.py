@@ -15,6 +15,6 @@ class Payload(Schema):
 
 def get_and_set_field_typed_attribute(payload: Payload) -> None:
     assert_type(payload.field, models.CharField[str | int, str])
-    payload.field = "value"
-    # `Field.__set__` takes the model value whatever the instance, so a field is rejected.
+    # False positive: needs an overloaded `__set__`, which mypy rejects in `dataclass_transform` classes.
+    # https://github.com/python/mypy/pull/15006
     payload.field = models.CharField()  # type: ignore[assignment]  # pyright: ignore[reportAttributeAccessIssue]  # ty: ignore[invalid-assignment]  # pyrefly: ignore[bad-argument-type]
