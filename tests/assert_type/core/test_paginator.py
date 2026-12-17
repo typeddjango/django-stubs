@@ -10,6 +10,7 @@ assert_type([user for user in page.object_list], list[User])
 assert_type(page[0], User)
 assert_type(page.object_list[0], User)
 assert_type(page.object_list[1:][0], User)
+assert_type([user for user in Paginator(User.objects.order_by("pk"), 2).object_list], list[User])
 
 
 class Rows:
@@ -48,8 +49,7 @@ def paginator_accepts_sliceable_sources_with_len_or_count(ints: list[int], int_t
     assert_type(Paginator(int_tuple, 2), Paginator[int])
     assert_type(Paginator(User.objects.order_by("pk"), 2), Paginator[User])
     Paginator(SliceOnlyRows(), 2)  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]  # pyrefly: ignore[bad-argument-type]  # ty: ignore[invalid-argument-type]
-
-    assert_type([i for i in Paginator(ints, 2).object_list], list[int])
+    Paginator(AsyncCountedRows(), 2)  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]  # pyrefly: ignore[bad-argument-type]  # ty: ignore[invalid-argument-type]
 
 
 def async_paginator_accepts_sliceable_sources_with_len_or_acount() -> None:
