@@ -6,6 +6,7 @@ from django import forms
 from django.db import models
 from django.db.models import F
 from django.db.models.functions import Upper
+from django.views.generic.dates import ArchiveIndexView
 from django.views.generic.detail import SingleObjectMixin
 from django.views.generic.edit import CreateView, DeleteView, UpdateView
 from django.views.generic.list import ListView
@@ -82,3 +83,10 @@ class MyOrderedListView(ListView[MyModel]):
 
 class MyMixedOrderingListView(ListView[MyModel]):
     ordering = ["-id", F("id").asc()]
+
+
+class MyArchiveIndexView(ArchiveIndexView[MyModel]): ...
+
+
+archived = MyArchiveIndexView().get_dated_items()[1]
+assert_type([obj for obj in archived], list[MyModel])
