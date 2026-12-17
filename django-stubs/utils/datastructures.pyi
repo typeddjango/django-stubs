@@ -38,7 +38,7 @@ class _PropertyDescriptor(Generic[_K, _V]):
     def __set__(self, instance: Any, value: _K) -> None: ...
 
 @type_check_only
-class _IndexableCollection(Protocol[_I_co], Collection[_I_co]):
+class _IndexableCollection(Collection[_I_co], Protocol[_I_co]):
     @overload
     def __getitem__(self, index: int, /) -> _I_co: ...
     @overload
