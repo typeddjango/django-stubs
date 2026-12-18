@@ -18,7 +18,7 @@ from mypy.nodes import (
     TypeInfo,
 )
 from mypy.plugins.common import add_method_to_class
-from mypy.subtypes import find_member
+from mypy.subtypes import find_member, is_subtype
 from mypy.types import (
     AnyType,
     CallableType,
@@ -344,7 +344,11 @@ def populate_manager_from_queryset(manager_info: TypeInfo, queryset_info: TypeIn
     # Only for the `[_T_co, _QS_co]` layout inherited from `Manager`, a user-generic manager keeps its own defaults.
     if len(manager_info.defn.type_vars) == 2:
         model_type_var, queryset_type_var = manager_info.defn.type_vars
-        if isinstance(queryset_type_var, TypeVarType):
+        if isinstance(model_type_var, TypeVarType) and isinstance(queryset_type_var, TypeVarType):
+            # The default below has to fit the queryset's own model bound.
+            queryset_type_vars = queryset_info.defn.type_vars
+            if queryset_type_vars and is_subtype(queryset_type_vars[0].upper_bound, model_type_var.upper_bound):
+                model_type_var = model_type_var.copy_modified(upper_bound=queryset_type_vars[0].upper_bound)
             queryset_default = Instance(queryset_info, [model_type_var] * len(queryset_info.type_vars))
             manager_info.defn.type_vars = [model_type_var, queryset_type_var.copy_modified(default=queryset_default)]
 
