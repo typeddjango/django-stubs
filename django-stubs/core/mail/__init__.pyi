@@ -15,6 +15,7 @@ from .message import EmailMessage as EmailMessage
 from .message import EmailMultiAlternatives as EmailMultiAlternatives
 from .message import SafeMIMEMultipart as SafeMIMEMultipart
 from .message import SafeMIMEText as SafeMIMEText
+from .message import _Address
 from .message import forbid_multi_line_headers as forbid_multi_line_headers
 from .message import make_msgid as make_msgid
 from .utils import DNS_NAME as DNS_NAME
@@ -26,8 +27,8 @@ def get_connection(backend: str | None = None, *, fail_silently: bool = False, *
 def send_mail(
     subject: _StrOrPromise,
     message: _StrOrPromise,
-    from_email: str | None,
-    recipient_list: Sequence[str],
+    from_email: _Address | None,
+    recipient_list: Sequence[_Address],
     *,
     fail_silently: bool = False,
     auth_user: str | None = None,
@@ -37,7 +38,7 @@ def send_mail(
     using: str | None = None,
 ) -> int: ...
 def send_mass_mail(
-    datatuple: Iterable[tuple[str, str, str | None, Sequence[str]]],
+    datatuple: Iterable[tuple[str, str, _Address | None, Sequence[_Address]]],
     *,
     fail_silently: bool = False,
     auth_user: str | None = None,
