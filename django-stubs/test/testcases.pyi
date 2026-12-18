@@ -4,6 +4,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from types import TracebackType
 from typing import Any, Literal, Self, overload
+from unittest.case import _AssertRaisesContext, _AssertWarnsContext
 
 from _typeshed import Unused
 from django.core.exceptions import ImproperlyConfigured
@@ -23,6 +24,7 @@ from django.utils.functional import _StrOrPromise, classproperty
 from typing_extensions import TypeVar, override
 
 _T = TypeVar("_T")
+_ExceptionT = TypeVar("_ExceptionT", bound=Exception)
 
 def to_list(value: Any) -> list[Any]: ...
 def assert_and_parse_html(self: Any, html: str, user_msg: str, msg: str) -> Element: ...
@@ -160,12 +162,38 @@ class SimpleTestCase(unittest.TestCase):
     def assertTemplateNotUsed(
         self, response: HttpResponseBase, template_name: str | None = None, msg_prefix: str = ""
     ) -> None: ...
+    # with self.assertRaisesMessage(ValueError, "message") as cm:
+    @overload
     def assertRaisesMessage(
-        self, expected_exception: type[Exception], expected_message: str, *args: Any, **kwargs: Any
-    ) -> Any: ...
+        self, expected_exception: type[_ExceptionT], expected_message: str
+    ) -> AbstractContextManager[_AssertRaisesContext[_ExceptionT], bool]: ...
+    # self.assertRaisesMessage(ValueError, "message", func, *args, **kwargs)
+    @overload
+    def assertRaisesMessage(
+        self,
+        expected_exception: type[Exception],
+        expected_message: str,
+        callable_obj: Callable[..., object],
+        /,
+        *args: Any,
+        **kwargs: Any,
+    ) -> None: ...
+    # with self.assertWarnsMessage(UserWarning, "message") as cm:
+    @overload
     def assertWarnsMessage(
-        self, expected_warning: type[Exception], expected_message: str, *args: Any, **kwargs: Any
-    ) -> Any: ...
+        self, expected_warning: type[Exception], expected_message: str
+    ) -> AbstractContextManager[_AssertWarnsContext, bool]: ...
+    # self.assertWarnsMessage(UserWarning, "message", func, *args, **kwargs)
+    @overload
+    def assertWarnsMessage(
+        self,
+        expected_warning: type[Exception],
+        expected_message: str,
+        callable_obj: Callable[..., object],
+        /,
+        *args: Any,
+        **kwargs: Any,
+    ) -> None: ...
     def assertFieldOutput(
         self,
         fieldclass: type[EmailField],

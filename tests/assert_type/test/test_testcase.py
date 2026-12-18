@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import warnings
 from typing import assert_type
+from unittest.case import _AssertRaisesContext, _AssertWarnsContext
 
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.core.handlers.wsgi import WSGIRequest
 from django.test.client import Client
 from django.test.testcases import TestCase, _AssertTemplateNotUsedContext, _AssertTemplateUsedContext
@@ -38,3 +41,16 @@ class ExampleTestCase(TestCase):
         self.assertQuerySetEqual(users, ["admin"], transform=lambda u: u.username)
         self.assertQuerySetEqual(users.values_list("username"), [("admin",)], transform=tuple)
         self.assertQuerySetEqual(users.iterator(), ["admin"], transform=str)
+
+    def test_assert_raises_message(self) -> None:
+        with self.assertRaisesMessage(ValidationError, "Enter a valid value.") as cm:
+            raise ValidationError("Enter a valid value.", code="invalid")
+        assert_type(cm, _AssertRaisesContext[ValidationError])
+        assert_type(cm.exception, ValidationError)
+        assert_type(self.assertRaisesMessage(ValueError, "bad", int, "x"), None)
+
+    def test_assert_warns_message(self) -> None:
+        with self.assertWarnsMessage(UserWarning, "careful") as cm:
+            warnings.warn("careful", UserWarning, stacklevel=1)
+        assert_type(cm, _AssertWarnsContext)
+        assert_type(self.assertWarnsMessage(UserWarning, "careful", warnings.warn, "careful"), None)
