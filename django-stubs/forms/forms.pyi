@@ -6,7 +6,7 @@ from django.db.models.query import _SupportsContains
 from django.forms.boundfield import BoundField
 from django.forms.fields import Field
 from django.forms.renderers import BaseRenderer
-from django.forms.utils import ErrorDict, ErrorList, RenderableFormMixin, _DataT, _FilesT
+from django.forms.utils import ErrorDict, ErrorList, RenderableFormMixin, _DataT, _FilesInput, _FilesT
 from django.forms.widgets import Media, MediaDefiningClass
 from django.utils.functional import _StrOrPromise, cached_property
 from typing_extensions import override
@@ -38,7 +38,7 @@ class BaseForm(_SupportsContains[str], RenderableFormMixin):
     def __init__(
         self,
         data: _DataT | None = None,
-        files: _FilesT | None = None,
+        files: _FilesInput | None = None,
         auto_id: bool | str = "id_%s",
         prefix: str | None = None,
         initial: MutableMapping[str, Any] | None = None,
