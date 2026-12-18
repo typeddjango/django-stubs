@@ -1,5 +1,5 @@
 from collections.abc import AsyncIterator, Iterable, Iterator, Sequence, Sized
-from typing import ClassVar, Generic, Protocol, overload, type_check_only
+from typing import ClassVar, Generic, Protocol, TypeAlias, overload, type_check_only
 
 from django.db.models.fields import _ErrorMessagesDict
 from django.utils.functional import _StrPromise, cached_property
@@ -19,6 +19,24 @@ class _SupportsPagination(Sized, Iterable[_T], Protocol[_T]):
     @overload
     def __getitem__(self, index: slice, /) -> _SupportsPagination[_T]: ...
 
+@type_check_only
+class _SupportsSlicing(Protocol[_T]):
+    def __getitem__(self, index: slice, /) -> _SupportsPagination[_T]: ...
+
+@type_check_only
+class _SizedSlicing(_SupportsSlicing[_T], Sized, Protocol[_T]): ...
+
+@type_check_only
+class _CountedSlicing(_SupportsSlicing[_T], Protocol[_T]):
+    def count(self) -> int: ...
+
+@type_check_only
+class _AsyncCountedSlicing(_SupportsSlicing[_T], Protocol[_T]):
+    async def acount(self) -> int: ...
+
+_PaginationSource: TypeAlias = _SizedSlicing[_T] | _CountedSlicing[_T]
+_AsyncPaginationSource: TypeAlias = _SizedSlicing[_T] | _AsyncCountedSlicing[_T]
+
 class BasePaginator(Generic[_T]):
     ELLIPSIS: ClassVar[_StrPromise]
     default_error_messages: ClassVar[_ErrorMessagesDict]
@@ -37,6 +55,14 @@ class BasePaginator(Generic[_T]):
     ) -> None: ...
 
 class Paginator(BasePaginator[_T]):
+    def __init__(
+        self,
+        object_list: _PaginationSource[_T],
+        per_page: int | str,
+        orphans: int = 0,
+        allow_empty_first_page: bool = True,
+        error_messages: _ErrorMessagesDict | None = None,
+    ) -> None: ...
     def __iter__(self) -> Iterator[Page[_T]]: ...
     def validate_number(self, number: int | float | str) -> int: ...
     def get_page(self, number: int | float | str | None) -> Page[_T]: ...
@@ -52,6 +78,14 @@ class Paginator(BasePaginator[_T]):
     ) -> Iterator[str | int]: ...
 
 class AsyncPaginator(BasePaginator[_T]):
+    def __init__(
+        self,
+        object_list: _AsyncPaginationSource[_T],
+        per_page: int | str,
+        orphans: int = 0,
+        allow_empty_first_page: bool = True,
+        error_messages: _ErrorMessagesDict | None = None,
+    ) -> None: ...
     def __aiter__(self) -> AsyncIterator[AsyncPage[_T]]: ...
     async def avalidate_number(self, number: int | float | str) -> int: ...
     async def aget_page(self, number: int | float | str | None) -> AsyncPage[_T]: ...

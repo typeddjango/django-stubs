@@ -34,6 +34,9 @@ assert_type(list_view.queryset, models.QuerySet[MyModel, MyModel] | None)
 assert_type(list_view.get_context_object_name(models.QuerySet[MyModel]()), str)
 assert_type(list_view.get_context_object_name(MyModel()), str | None)
 assert_type(list_view.get_context_object_name(1), str | None)
+assert_type(len(list_view.object_list), int)
+assert_type(list_view.object_list[0], MyModel)
+assert_type([obj for obj in list_view.object_list], list[MyModel])
 
 
 class ConfirmForm(forms.Form): ...
