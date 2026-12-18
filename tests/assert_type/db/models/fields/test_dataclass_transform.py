@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import assert_type, dataclass_transform
+from typing import Any, assert_type, dataclass_transform
 
 from django.db import models
 
@@ -10,11 +10,11 @@ class Schema: ...
 
 
 class Payload(Schema):
-    field: models.CharField
+    # A bare `CharField` would make `__init__` and writes take the model value, not a field.
+    field: models.CharField[Any, Any]
 
 
-def get_and_set_field_typed_attribute(payload: Payload) -> None:
-    assert_type(payload.field, models.CharField[str | int, str])
-    # False positive: needs an overloaded `__set__`, which mypy rejects in `dataclass_transform` classes.
-    # https://github.com/python/mypy/pull/15006
-    payload.field = models.CharField()  # type: ignore[assignment]  # pyright: ignore[reportAttributeAccessIssue]  # ty: ignore[invalid-assignment]  # pyrefly: ignore[bad-argument-type]
+def build_get_and_set_field_typed_attribute() -> None:
+    payload = Payload(field=models.CharField(max_length=10))
+    assert_type(payload.field, models.CharField[Any, Any])
+    payload.field = models.CharField()
