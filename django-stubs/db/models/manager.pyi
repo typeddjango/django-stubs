@@ -5,6 +5,7 @@ from typing import Any, Generic, Literal, Never, Protocol, Self, final, overload
 from django.core.checks.messages import CheckMessage
 from django.db.models.base import Model
 from django.db.models.expressions import Combinable, OrderBy
+from django.db.models.fetch_modes import FetchMode
 from django.db.models.query import (
     Prefetch,
     QuerySet,
@@ -209,6 +210,7 @@ class Manager(BaseManager[_T_co, _QS_co]):
     @overload
     def defer(self, *fields: str) -> _QS_co: ...
     def only(self, *fields: str) -> _QS_co: ...
+    def fetch_mode(self, fetch_mode: FetchMode) -> _QS_co: ...
     def using(self, alias: str | None) -> _QS_co: ...
 
 class ManagerDescriptor:

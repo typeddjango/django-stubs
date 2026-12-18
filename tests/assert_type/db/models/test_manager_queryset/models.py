@@ -72,6 +72,7 @@ def manager_methods_return_the_declared_queryset_type_param() -> None:
     assert_type(Blog.objects.all(), BlogQuerySet)
     assert_type(Blog.objects.filter(), BlogQuerySet)
     assert_type(Blog.objects.only("id"), BlogQuerySet)
+    assert_type(Blog.objects.fetch_mode(models.FETCH_RAISE), BlogQuerySet)
     assert_type(Blog.objects.extra(where=["1=1"]), BlogQuerySet)
     assert_type(Blog.objects.union(Blog.objects.all()), BlogQuerySet)
     assert_type(Blog.objects.all().queryset_method(), int)
@@ -127,6 +128,7 @@ def inherited_default_objects_manager() -> None:
     assert_type(AbstractChild.objects, models.Manager[AbstractChild])
     assert_type(AbstractChildRelated.objects, models.Manager[AbstractChildRelated])
     assert_type(ConcreteChild.objects.all(), QuerySet[ConcreteChild])
+    assert_type(ConcreteChild.objects.fetch_mode(models.FETCH_RAISE), QuerySet[ConcreteChild])
 
 
 # ---------------------------------------------------------------------------
