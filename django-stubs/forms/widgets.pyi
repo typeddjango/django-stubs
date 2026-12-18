@@ -8,8 +8,8 @@ from django.core.files.base import File
 from django.db.models.fields.files import FieldFile
 from django.forms.renderers import BaseRenderer
 from django.forms.utils import _DataT, _FilesT
-from django.utils.choices import _Choices
-from django.utils.datastructures import _ListOrTuple
+from django.utils.choices import _Choices, _ChoicesInput
+from django.utils.datastructures import _ListOrTuple, _PropertyDescriptor
 from django.utils.functional import _StrOrPromise
 from django.utils.safestring import SafeString
 from typing_extensions import override
@@ -236,8 +236,8 @@ class ChoiceWidget(Widget):
     add_id_index: bool
     checked_attribute: Any
     option_inherits_attrs: bool
-    choices: _Choices
-    def __init__(self, attrs: _OptAttrs | None = None, choices: _Choices = ()) -> None: ...
+    choices: _PropertyDescriptor[_ChoicesInput, _Choices]
+    def __init__(self, attrs: _OptAttrs | None = None, choices: _ChoicesInput = ()) -> None: ...
     @override
     def subwidgets(self, name: str, value: Any, attrs: _OptAttrs | None = None) -> Iterator[dict[str, Any]]: ...
     def options(self, name: str, value: list[str], attrs: _OptAttrs | None = None) -> Iterator[dict[str, Any]]: ...
