@@ -24,7 +24,7 @@ from django.utils.functional import _StrOrPromise, classproperty
 from typing_extensions import TypeVar, override
 
 _T = TypeVar("_T")
-_ExceptionT = TypeVar("_ExceptionT", bound=Exception)
+_ExceptionT = TypeVar("_ExceptionT", bound=BaseException)
 
 def to_list(value: Any) -> list[Any]: ...
 def assert_and_parse_html(self: Any, html: str, user_msg: str, msg: str) -> Element: ...
@@ -165,13 +165,13 @@ class SimpleTestCase(unittest.TestCase):
     # with self.assertRaisesMessage(ValueError, "message") as cm:
     @overload
     def assertRaisesMessage(
-        self, expected_exception: type[_ExceptionT], expected_message: str
+        self, expected_exception: type[_ExceptionT] | tuple[type[_ExceptionT], ...], expected_message: str
     ) -> AbstractContextManager[_AssertRaisesContext[_ExceptionT], bool]: ...
     # self.assertRaisesMessage(ValueError, "message", func, *args, **kwargs)
     @overload
     def assertRaisesMessage(
         self,
-        expected_exception: type[Exception],
+        expected_exception: type[BaseException] | tuple[type[BaseException], ...],
         expected_message: str,
         callable_obj: Callable[..., object],
         /,
@@ -181,13 +181,13 @@ class SimpleTestCase(unittest.TestCase):
     # with self.assertWarnsMessage(UserWarning, "message") as cm:
     @overload
     def assertWarnsMessage(
-        self, expected_warning: type[Exception], expected_message: str
-    ) -> AbstractContextManager[_AssertWarnsContext, bool]: ...
+        self, expected_warning: type[Warning] | tuple[type[Warning], ...], expected_message: str
+    ) -> AbstractContextManager[_AssertWarnsContext, None]: ...
     # self.assertWarnsMessage(UserWarning, "message", func, *args, **kwargs)
     @overload
     def assertWarnsMessage(
         self,
-        expected_warning: type[Exception],
+        expected_warning: type[Warning] | tuple[type[Warning], ...],
         expected_message: str,
         callable_obj: Callable[..., object],
         /,
