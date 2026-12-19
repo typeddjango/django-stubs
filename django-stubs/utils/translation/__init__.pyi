@@ -1,9 +1,10 @@
 from contextlib import ContextDecorator
 from types import TracebackType
-from typing import Any, TypedDict, type_check_only
+from typing import Any, type_check_only
 
 from django.http.request import HttpRequest
 from django.utils.functional import _StrPromise
+from typing_extensions import TypedDict
 
 class TranslatorCommentWarning(SyntaxWarning): ...
 
@@ -46,7 +47,7 @@ def templatize(src: str, **kwargs: Any) -> str: ...
 def deactivate_all() -> None: ...
 
 @type_check_only
-class _LanguageInfo(TypedDict):
+class _LanguageInfo(TypedDict, closed=True):
     bidi: bool
     code: str
     name: str
