@@ -13,7 +13,7 @@ from django.forms.fields import ChoiceField, Field, _ClassLevelWidgetT
 from django.forms.forms import BaseForm, DeclarativeFieldsMetaclass
 from django.forms.formsets import BaseFormSet
 from django.forms.renderers import BaseRenderer
-from django.forms.utils import ErrorList, _DataT, _FilesT
+from django.forms.utils import ErrorList, _DataT, _FilesInput
 from django.forms.widgets import Widget
 from django.utils.choices import BaseChoiceIterator, CallableChoiceIterator, _ChoicesCallable, _ChoicesInput
 from django.utils.datastructures import _PropertyDescriptor
@@ -75,7 +75,7 @@ class BaseModelForm(BaseForm, AltersData, Generic[_M]):
     def __init__(
         self,
         data: _DataT | None = None,
-        files: _FilesT | None = None,
+        files: _FilesInput | None = None,
         auto_id: bool | str = "id_%s",
         prefix: str | None = None,
         initial: MutableMapping[str, Any] | None = None,
@@ -122,7 +122,7 @@ class BaseModelFormSet(BaseFormSet[_ModelFormT], AltersData, Generic[_M, _ModelF
     def __init__(
         self,
         data: _DataT | None = None,
-        files: _FilesT | None = None,
+        files: _FilesInput | None = None,
         auto_id: str = "id_%s",
         prefix: str | None = None,
         queryset: QuerySet[_M] | None = None,
@@ -243,7 +243,7 @@ class BaseInlineFormSet(BaseModelFormSet[_M, _ModelFormT], Generic[_M, _ParentM,
     def __init__(
         self,
         data: _DataT | None = None,
-        files: _FilesT | None = None,
+        files: _FilesInput | None = None,
         instance: _ParentM | None = None,
         save_as_new: bool = False,
         prefix: str | None = None,

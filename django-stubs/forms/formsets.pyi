@@ -5,7 +5,7 @@ from django.db.models.fields import _ErrorMessagesDict
 from django.db.models.query import _SupportsContains
 from django.forms.forms import BaseForm, Form
 from django.forms.renderers import BaseRenderer
-from django.forms.utils import ErrorDict, ErrorList, RenderableFormMixin, _DataT, _FilesT
+from django.forms.utils import ErrorDict, ErrorList, RenderableFormMixin, _DataT, _FilesInput, _FilesT
 from django.forms.widgets import Media, Widget
 from django.utils.functional import cached_property
 from typing_extensions import TypeVar, override
@@ -58,7 +58,7 @@ class BaseFormSet(_SupportsContains[_F], Sized, RenderableFormMixin, Generic[_F]
     def __init__(
         self,
         data: _DataT | None = None,
-        files: _FilesT | None = None,
+        files: _FilesInput | None = None,
         auto_id: str = "id_%s",
         prefix: str | None = None,
         initial: Sequence[Mapping[str, Any]] | None = None,

@@ -26,3 +26,10 @@ def test_media_asset_objects() -> None:
     )
     forms.Media(js=[Stylesheet("print.css")])  # type: ignore[list-item]  # pyright: ignore[reportArgumentType]  # pyrefly: ignore[bad-argument-type]  # ty: ignore[invalid-argument-type]
     forms.Media(css={"all": [Script("animations.js")]})  # type: ignore[list-item]  # pyright: ignore[reportArgumentType]  # pyrefly: ignore[bad-assignment]  # ty: ignore[invalid-argument-type]
+
+
+# Widget choices are normalized on assignment, so a mapping is accepted like for a field
+def test_choice_widget_choices() -> None:
+    months = {1: "January", 2: "February"}
+    widget = forms.Select(choices=months)
+    widget.choices = months
