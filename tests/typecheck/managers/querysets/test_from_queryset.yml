@@ -784,8 +784,8 @@
     main: |
         from typing_extensions import reveal_type
         from myapp.models import MyModel, FirstManager, SecondManager
-        reveal_type(FirstManager)  # N: Revealed type is "def [_T_co <: django.db.models.base.Model, _QS_co <: django.db.models.query.QuerySet[Any, Any] = myapp.models.ModelQuerySet[_T_co, _T_co]] () -> myapp.models.ManagerFromModelQuerySet[_T_co, _QS_co]"
-        reveal_type(SecondManager)  # N: Revealed type is "def [_T_co <: django.db.models.base.Model, _QS_co <: django.db.models.query.QuerySet[Any, Any] = myapp.models.ModelQuerySet[_T_co, _T_co]] () -> myapp.models.ManagerFromModelQuerySet[_T_co, _QS_co]"
+        reveal_type(FirstManager)  # N: Revealed type is "def [_T_co <: myapp.models.MyModel, _QS_co <: django.db.models.query.QuerySet[Any, Any] = myapp.models.ModelQuerySet[_T_co, _T_co]] () -> myapp.models.ManagerFromModelQuerySet[_T_co, _QS_co]"
+        reveal_type(SecondManager)  # N: Revealed type is "def [_T_co <: myapp.models.MyModel, _QS_co <: django.db.models.query.QuerySet[Any, Any] = myapp.models.ModelQuerySet[_T_co, _T_co]] () -> myapp.models.ManagerFromModelQuerySet[_T_co, _QS_co]"
         reveal_type(MyModel.first)  # N: Revealed type is "myapp.models.ManagerFromModelQuerySet[myapp.models.MyModel, myapp.models.ModelQuerySet[myapp.models.MyModel, myapp.models.MyModel]]"
         reveal_type(MyModel.second)  # N: Revealed type is "myapp.models.ManagerFromModelQuerySet[myapp.models.MyModel, myapp.models.ModelQuerySet[myapp.models.MyModel, myapp.models.MyModel]]"
     installed_apps:
