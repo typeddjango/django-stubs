@@ -1,9 +1,10 @@
 from contextlib import ContextDecorator
 from types import TracebackType
-from typing import Any
+from typing import Any, type_check_only
 
 from django.http.request import HttpRequest
 from django.utils.functional import _StrPromise
+from typing_extensions import TypedDict
 
 class TranslatorCommentWarning(SyntaxWarning): ...
 
@@ -44,7 +45,16 @@ def get_language_from_path(path: str) -> str | None: ...
 def get_supported_language_variant(lang_code: str, *, strict: bool = False) -> str: ...
 def templatize(src: str, **kwargs: Any) -> str: ...
 def deactivate_all() -> None: ...
-def get_language_info(lang_code: str) -> Any: ...
+
+@type_check_only
+class _LanguageInfo(TypedDict, closed=True):
+    bidi: bool
+    code: str
+    name: str
+    name_local: str
+    name_translated: _StrPromise
+
+def get_language_info(lang_code: str) -> _LanguageInfo: ...
 def trim_whitespace(s: str) -> str: ...
 def round_away_from_one(value: int) -> int: ...
 
