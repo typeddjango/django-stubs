@@ -76,7 +76,7 @@ class Options(Generic[_M]):
     concrete_model: type[Model] | None
     swappable: str | None
     parents: dict[type[Model], Field | None]
-    auto_created: bool
+    auto_created: bool | type[Model]
     related_fkey_lookups: list[Any]
     apps: Apps
     default_related_name: str | None
