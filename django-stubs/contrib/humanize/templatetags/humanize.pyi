@@ -3,6 +3,7 @@ from datetime import date, datetime
 from typing import Any, SupportsInt
 
 from django import template
+from django.utils.functional import _StrOrPromise
 
 register: template.Library
 
@@ -17,8 +18,8 @@ def naturalday(value: date | str | None, arg: str | None = None) -> str | None: 
 def naturaltime(value: datetime) -> str: ...
 
 class NaturalTimeFormatter:
-    time_strings: dict[str, str]
-    past_substrings: dict[str, str]
-    future_substrings: dict[str, str]
+    time_strings: dict[str, _StrOrPromise]
+    past_substrings: dict[str, _StrOrPromise]
+    future_substrings: dict[str, _StrOrPromise]
     @classmethod
     def string_for(cls: type[NaturalTimeFormatter], value: Any) -> Any: ...
