@@ -5,7 +5,7 @@ from django.contrib.gis.db.models.sql.conversion import AreaField, DistanceField
 from django.db.backends.base.base import BaseDatabaseWrapper
 from django.db.models import BinaryField, BooleanField, CharField, FloatField, Func, IntegerField, TextField
 from django.db.models import Transform as StandardTransform
-from django.db.models.expressions import BaseExpression
+from django.db.models.expressions import BaseExpression, Combinable
 from django.db.models.sql.compiler import SQLCompiler, _AsSqlType
 from django.utils.functional import cached_property
 from typing_extensions import override
@@ -133,7 +133,7 @@ class ForcePolygonCW(GeomOutputGeoFunc):
 
 class FromWKB(GeoFunc):
     arity: int
-    def __init__(self, expression: BaseExpression, srid: int = 0, **extra: Any) -> None: ...
+    def __init__(self, expression: BaseExpression | Combinable | str, srid: int = 0, **extra: Any) -> None: ...
     def as_oracle(self, compiler: SQLCompiler, connection: BaseDatabaseWrapper, **extra_context: Any) -> _AsSqlType: ...
 
 class FromWKT(FromWKB): ...
