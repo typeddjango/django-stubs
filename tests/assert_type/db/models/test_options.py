@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from typing import Any, Generic, assert_type
 
+from django.contrib.auth.models import User
 from django.contrib.contenttypes.fields import GenericForeignKey, GenericRelation
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.postgres.fields import IntegerRangeField
@@ -31,6 +32,11 @@ class SingleArgField(models.Field[_T, _T]):
 
 class ThreeArgField(models.Field[_T, _U], Generic[_T, _U, _V]):
     pass
+
+
+def get_fields_rejects_append() -> None:
+    fields = User._meta.get_fields()
+    fields.append(User._meta.get_field("username"))  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]  # pyrefly: ignore[missing-attribute]  # ty: ignore[missing-attribute]
 
 
 # Only the mypy plugin resolves a field from its name.
