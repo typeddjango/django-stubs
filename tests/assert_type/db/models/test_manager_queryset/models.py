@@ -72,6 +72,7 @@ def manager_methods_return_the_declared_queryset_type_param() -> None:
     assert_type(Blog.objects.all(), BlogQuerySet)
     assert_type(Blog.objects.filter(), BlogQuerySet)
     assert_type(Blog.objects.only("id"), BlogQuerySet)
+    assert_type(Blog.objects.fetch_mode(models.FETCH_RAISE), BlogQuerySet)
     assert_type(Blog.objects.extra(where=["1=1"]), BlogQuerySet)
     assert_type(Blog.objects.union(Blog.objects.all()), BlogQuerySet)
     assert_type(Blog.objects.all().queryset_method(), int)
@@ -90,6 +91,34 @@ def custom_queryset_methods_return_self(qs: BlogQuerySet) -> None:
     assert_type(qs.extra({"one": "1"}), QuerySet[Any, Any])
     assert_type(qs & qs, BlogQuerySet)
     assert_type(qs.get(), Blog)
+
+
+# ---------------------------------------------------------------------------
+# A `from_queryset` manager of a `QuerySet["Model"]` can be subclassed
+# Regression test for https://github.com/typeddjango/django-stubs/issues/3951
+# ---------------------------------------------------------------------------
+
+
+class ArticleQuerySet(models.QuerySet["Article"]): ...
+
+
+# `from_queryset` managers are plugin-only
+_BaseArticleManager = models.Manager.from_queryset(ArticleQuerySet)  # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+
+
+class ArticleManager(_BaseArticleManager): ...  # pyright: ignore[reportMissingTypeArgument]  # ty: ignore[unsupported-base]
+
+
+class Article(models.Model):
+    objects = ArticleManager()
+
+
+class FeaturedArticle(Article): ...
+
+
+def from_queryset_manager_subclass_keeps_the_queryset_type() -> None:
+    assert_type(Article.objects.get_queryset(), ArticleQuerySet)  # pyright: ignore[reportAssertTypeFailure]  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
+    assert_type(FeaturedArticle.objects.get_queryset().get(), FeaturedArticle)  # pyright: ignore[reportAssertTypeFailure]  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
 
 
 # ---------------------------------------------------------------------------
@@ -127,6 +156,7 @@ def inherited_default_objects_manager() -> None:
     assert_type(AbstractChild.objects, models.Manager[AbstractChild])
     assert_type(AbstractChildRelated.objects, models.Manager[AbstractChildRelated])
     assert_type(ConcreteChild.objects.all(), QuerySet[ConcreteChild])
+    assert_type(ConcreteChild.objects.fetch_mode(models.FETCH_RAISE), QuerySet[ConcreteChild])
 
 
 # ---------------------------------------------------------------------------
