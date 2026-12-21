@@ -58,6 +58,9 @@ class _UploadToCallable(Protocol[_M_contra]):
 
 # The stored name, as `values()` or an aggregate return it. Attribute access wraps it in `attr_class`.
 _GT_File_co = TypeVar("_GT_File_co", covariant=True, default=str)
+# Keep overload self types consistent when generics contain Any: https://github.com/python/mypy/issues/11347
+_FileFieldT = TypeVar("_FileFieldT", bound=FileField[Any, Any])
+_ImageFieldT = TypeVar("_ImageFieldT", bound=ImageField[Any, Any])
 
 class FileField(Field[_ST_contra, _GT_File_co]):
     attr_class: type[FieldFile]
@@ -125,7 +128,7 @@ class FileField(Field[_ST_contra, _GT_File_co]):
     @overload
     @type_check_only
     @override
-    def __get__(self, instance: None, owner: Any) -> FileDescriptor: ...
+    def __get__(self: _FileFieldT, instance: None, owner: Any) -> FileDescriptor: ...
     @overload
     @type_check_only
     @override
@@ -133,12 +136,12 @@ class FileField(Field[_ST_contra, _GT_File_co]):
     @overload
     @type_check_only
     @override
-    def __get__(self, instance: Model, owner: Any) -> FieldFile: ...
+    def __get__(self: _FileFieldT, instance: Model, owner: Any) -> FieldFile: ...
     # non-Model instances
     @overload
     @type_check_only
     @override
-    def __get__(self, instance: Any, owner: Any) -> Self: ...
+    def __get__(self: _FileFieldT, instance: Any, owner: Any) -> Self: ...
     @override
     def contribute_to_class(self, cls: type[Model], name: str, **kwargs: Any) -> None: ...  # type: ignore[override]
     def generate_filename(self, instance: Model, filename: StrPath) -> str: ...
@@ -227,7 +230,7 @@ class ImageField(FileField[_ST_contra, _GT_File_co]):
     @overload
     @type_check_only
     @override
-    def __get__(self, instance: None, owner: Any) -> ImageFileDescriptor: ...
+    def __get__(self: _ImageFieldT, instance: None, owner: Any) -> ImageFileDescriptor: ...
     # Model instance access: same as `FileField`, with an `ImageFieldFile`.
     @overload
     @type_check_only
@@ -236,10 +239,10 @@ class ImageField(FileField[_ST_contra, _GT_File_co]):
     @overload
     @type_check_only
     @override
-    def __get__(self, instance: Model, owner: Any) -> ImageFieldFile: ...
+    def __get__(self: _ImageFieldT, instance: Model, owner: Any) -> ImageFieldFile: ...
     # non-Model instances
     @overload
     @type_check_only
     @override
-    def __get__(self, instance: Any, owner: Any) -> Self: ...
+    def __get__(self: _ImageFieldT, instance: Any, owner: Any) -> Self: ...
     def update_dimension_fields(self, instance: Model, force: bool = False, *args: Any, **kwargs: Any) -> None: ...

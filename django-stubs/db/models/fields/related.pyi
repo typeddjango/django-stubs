@@ -43,6 +43,8 @@ def lazy_related_operation(
 _ST_contra = TypeVar("_ST_contra", contravariant=True, default=Any)
 _GT_co = TypeVar("_GT_co", covariant=True, default=_ST_contra)
 _To = TypeVar("_To", bound=Model)
+# Keep overload self types consistent when generics contain Any: https://github.com/python/mypy/issues/11347
+_ManyToManyFieldT = TypeVar("_ManyToManyFieldT", bound=ManyToManyField[Any, Any])
 
 class RelatedField(FieldCacheMixin, Field[_ST_contra, _GT_co]):
     one_to_many: bool
@@ -113,17 +115,17 @@ class ForeignObject(RelatedField[_ST_contra, _GT_co]):
     @overload
     @type_check_only
     @override
-    def __get__(self, instance: None, owner: Any) -> ForwardManyToOneDescriptor[Self]: ...
+    def __get__(self: _ManyToManyFieldT, instance: None, owner: Any) -> ForwardManyToOneDescriptor[Self]: ...
     # Model instance access
     @overload
     @type_check_only
     @override
-    def __get__(self, instance: Model, owner: Any) -> _GT_co: ...
+    def __get__(self: _ManyToManyFieldT, instance: Model, owner: Any) -> _GT_co: ...
     # non-Model instances
     @overload
     @type_check_only
     @override
-    def __get__(self, instance: Any, owner: Any) -> Self: ...
+    def __get__(self: _ManyToManyFieldT, instance: Any, owner: Any) -> Self: ...
     def resolve_related_fields(self) -> list[tuple[Field, Field]]: ...
     @cached_property
     def related_fields(self) -> list[tuple[Field, Field]]: ...
