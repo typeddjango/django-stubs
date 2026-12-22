@@ -75,4 +75,4 @@ class Reader(models.Model):
 
 def test_m2m_field(reader: Reader, book: Book) -> None:
     assert_type(reader.reading_list.all(), models.QuerySet[Book])  # ty: ignore[type-assertion-failure]  # pyright: ignore[reportUnknownMemberType, reportAssertTypeFailure]
-    assert_type(book.readers.all(), models.QuerySet[Reader])  # ty: ignore[type-assertion-failure]  # pyright: ignore[reportUnknownMemberType, reportAssertTypeFailure, reportAttributeAccessIssue]
+    assert_type(book.readers.all(), models.QuerySet[Reader])  # ty: ignore[type-assertion-failure, missing-attribute]  # pyright: ignore[reportUnknownMemberType, reportAssertTypeFailure, reportAttributeAccessIssue]
