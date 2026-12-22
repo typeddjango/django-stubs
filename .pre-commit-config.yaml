@@ -17,7 +17,7 @@ repos:
         args: [--fix=lf]
       - id: check-case-conflict
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: 38633d9dcfcefeec97cfd6ca7d3466f08dd696d4  # frozen: v0.17.7
+    rev: 580f4ecf88124e8226fb96231fe92f115d14b339  # frozen: v0.17.8
     hooks:
       - id: ruff-check
         args: ["--fix", "--exit-non-zero-on-fix"]
@@ -28,7 +28,7 @@ repos:
       - id: codespell
         args: ["-w"]
   - repo: https://github.com/astral-sh/uv-pre-commit
-    rev: 2eebb15a678f00f4bbce9fd2eea72aa5213b3dbd  # frozen: 0.13.15
+    rev: 9c045ec19dc98040ec6b39dc18b1939e9640187a  # frozen: 0.14.0
     hooks:
       - id: uv-lock
   - repo: https://github.com/zizmorcore/zizmor-pre-commit

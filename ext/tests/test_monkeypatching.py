@@ -27,7 +27,7 @@ class _MakeGenericClasses(Protocol):
     ) -> None: ...
 
 
-@pytest.fixture(scope="function")
+@pytest.fixture()
 def make_generic_classes(
     request: pytest.FixtureRequest,
     monkeypatch: pytest.MonkeyPatch,
