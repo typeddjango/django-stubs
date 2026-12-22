@@ -70,7 +70,7 @@ def annotation_matching_the_call_is_kept() -> None:
 
 
 class Reader(models.Model):
-    reading_list = models.ManyToManyField('Book', related_name='readers')  # pyright: ignore[reportUnknownVariableType]
+    reading_list = models.ManyToManyField("Book", related_name="readers")  # pyright: ignore[reportUnknownVariableType]
 
 
 def test_m2m_field(reader: Reader, book: Book) -> None:
