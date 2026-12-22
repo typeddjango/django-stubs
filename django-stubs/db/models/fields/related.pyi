@@ -437,6 +437,8 @@ class OneToOneField(ForeignKey[_ST_contra, _GT_co]):
     related_accessor_class: type[ReverseOneToOneDescriptor[Any, Any]]  # type: ignore[assignment]
 
 _Through = TypeVar("_Through", bound=Model, default=Any)
+# Keep overload self types consistent when generics contain Any: https://github.com/python/mypy/issues/11347
+_M2MFieldT = TypeVar("_M2MFieldT", bound=ManyToManyField[Any, Any])
 
 class ManyToManyField(RelatedField, Generic[_To, _Through]):
     has_null_arg: bool
@@ -488,11 +490,11 @@ class ManyToManyField(RelatedField, Generic[_To, _Through]):
     # class access
     @overload
     @override
-    def __get__(self, instance: None, owner: Any) -> ManyToManyDescriptor[_To, _Through]: ...
+    def __get__(self: _M2MFieldT, instance: None, owner: Any) -> ManyToManyDescriptor[_To, _Through]: ...
     # Model instance access
     @overload
     @override
-    def __get__(self, instance: Model, owner: Any) -> ManyRelatedManager[_To, _Through]: ...
+    def __get__(self: _M2MFieldT, instance: Model, owner: Any) -> ManyRelatedManager[_To, _Through]: ...
     # non-Model instances
     @overload
     @override

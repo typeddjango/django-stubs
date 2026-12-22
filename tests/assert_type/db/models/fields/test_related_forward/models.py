@@ -67,3 +67,12 @@ class Annotated(models.Model):
 
 def annotation_matching_the_call_is_kept() -> None:
     assert_type(Annotated().editor, Author | None)
+
+
+class Reader(models.Model):
+    reading_list = models.ManyToManyField('Book', related_name='readers')  # pyright: ignore[reportUnknownVariableType]
+
+
+def test_m2m_field(reader: Reader, book: Book) -> None:
+    assert_type(reader.reading_list.all(), models.QuerySet[Book])  # ty: ignore[type-assertion-failure]  # pyright: ignore[reportUnknownMemberType, reportAssertTypeFailure]
+    assert_type(book.readers.all(), models.QuerySet[Reader])  # ty: ignore[type-assertion-failure]  # pyright: ignore[reportUnknownMemberType, reportAssertTypeFailure, reportAttributeAccessIssue]
