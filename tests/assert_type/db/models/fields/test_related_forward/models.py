@@ -14,12 +14,14 @@ class Book(models.Model):
     author = models.ForeignKey(Author, on_delete=models.CASCADE, swappable=False)
     editor = models.ForeignKey(Author, on_delete=models.SET_NULL, null=True)
     sequel = models.ForeignKey("self", on_delete=models.SET_NULL, null=True)
+    reviewer = models.ForeignKey(to=Author, on_delete=models.SET_NULL, null=True)
 
 
 class Profile(models.Model):
     user = models.OneToOneField(Author, on_delete=models.CASCADE, swappable=False)
     mentor = models.OneToOneField(Author, on_delete=models.SET_NULL, null=True)
     best_book = models.OneToOneField("test_related_forward.Book", on_delete=models.CASCADE)
+    sponsor = models.OneToOneField(to=Author, on_delete=models.SET_NULL, null=True)
 
 
 # `DB_CASCADE`/`DB_SET_NULL` are only available in Django 6.1+ but we test against Django 5.2.x on Python < 3.12.
@@ -40,6 +42,11 @@ def class_reference_with_null_true_is_optional() -> None:
     assert_type(Profile().mentor, Author | None)
     Book().editor = None
     Book().author = None  # type: ignore[assignment]  # pyright: ignore[reportAttributeAccessIssue]  # ty: ignore[invalid-assignment]  # pyrefly: ignore[bad-assignment]
+
+
+def to_keyword_reads_like_positional() -> None:
+    assert_type(Book().reviewer, Author | None)
+    assert_type(Profile().sponsor, Author | None)
 
 
 def lazy_reference_is_only_resolved_by_django_aware_checkers() -> None:
