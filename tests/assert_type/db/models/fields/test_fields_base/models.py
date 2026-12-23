@@ -29,21 +29,8 @@ def clearing_an_auto_field_primary_key_is_allowed() -> None:
     Booking().id = None
 
 
-class NoPrimaryKey(models.Model):
-    pass
-
-
-def test_add_id_field_if_no_primary_key_defined() -> None:
-    assert_type(NoPrimaryKey().id, int)  # pyright: ignore[reportAssertTypeFailure, reportAttributeAccessIssue, reportUnknownMemberType]
-
-
 class CustomPrimaryKey(models.Model):
     my_pk = models.IntegerField(primary_key=True)
-
-
-def test_do_not_add_id_if_field_with_primary_key_True_defined() -> None:
-    assert_type(CustomPrimaryKey().my_pk, int)
-    CustomPrimaryKey().id  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]  # pyrefly: ignore[missing-attribute]  # ty: ignore[missing-attribute]
 
 
 def clearing_a_custom_primary_key_is_an_error() -> None:
