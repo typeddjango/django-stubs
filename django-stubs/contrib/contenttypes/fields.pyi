@@ -16,6 +16,8 @@ from django.utils.functional import cached_property
 from typing_extensions import TypeVar, override
 
 _To = TypeVar("_To", bound=Model, default=Any)
+# Keep overload self types consistent when generics contain Any: https://github.com/python/mypy/issues/11347
+_GenericRelationT = TypeVar("_GenericRelationT", bound=GenericRelation[Any])
 
 class GenericForeignKey(FieldCacheMixin, Field[Any, Any]):
     hidden: bool
@@ -107,11 +109,11 @@ class GenericRelation(ForeignObject[Never, RelatedManager[_To]], Generic[_To]):
     # class access
     @overload  # type: ignore[override]
     @override
-    def __get__(self, instance: None, owner: Any) -> ReverseGenericManyToOneDescriptor[_To]: ...
+    def __get__(self: _GenericRelationT, instance: None, owner: Any) -> ReverseGenericManyToOneDescriptor[_To]: ...
     # Model instance access
     @overload
     @override
-    def __get__(self, instance: Model, owner: Any) -> RelatedManager[_To]: ...
+    def __get__(self: _GenericRelationT, instance: Model, owner: Any) -> RelatedManager[_To]: ...
     # non-Model instances
     @overload
     @override

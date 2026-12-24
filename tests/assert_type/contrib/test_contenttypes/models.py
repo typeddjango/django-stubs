@@ -29,12 +29,19 @@ if sys.version_info >= (3, 12):
     class Bookmark(models.Model):
         tags = GenericRelation(TaggedItem)
 
+    class BookmarkWithAnyRelation(models.Model):
+        tags: GenericRelation[Any] = GenericRelation(TaggedItem)
+
     def test_generic_relation() -> None:
         assert_type(Bookmark().tags, RelatedManager[TaggedItem])
         assert_type(Bookmark.tags, ReverseGenericManyToOneDescriptor[TaggedItem])
 
     def test_generic_relation_value_from_object(field: GenericRelation[TaggedItem]) -> None:
         assert_type(field.value_from_object(Bookmark()), RelatedManager[TaggedItem])
+
+    def test_generic_relation_descriptor_with_any_type_argument() -> None:
+        assert_type(BookmarkWithAnyRelation.tags, ReverseGenericManyToOneDescriptor[Any])
+        assert_type(BookmarkWithAnyRelation().tags, RelatedManager[Any])
 
     def test_generic_relation_rejects_direct_assignment() -> None:
         Bookmark().tags = [TaggedItem()]  # type: ignore[assignment]  # pyright: ignore[reportAttributeAccessIssue]  # pyrefly: ignore[bad-argument-type]
