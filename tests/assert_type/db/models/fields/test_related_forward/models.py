@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import sys
-from typing import assert_type
+from typing import Any, assert_type
 
 from django.db import models
 
@@ -70,10 +70,19 @@ class Annotated(models.Model):
     author: models.ForeignKey[Author] = models.ForeignKey(Author, on_delete=models.SET_NULL, null=True)  # type: ignore[assignment]  # pyright: ignore[reportAssignmentType]
     profile: models.OneToOneField[Author] = models.OneToOneField(Author, on_delete=models.SET_NULL, null=True)  # type: ignore[assignment]  # pyright: ignore[reportAssignmentType]
     editor: models.ForeignKey[Author | None] = models.ForeignKey(Author, on_delete=models.SET_NULL, null=True)
+    author_with_any_set_type: models.ForeignKey[Any, Author] = models.ForeignKey(Author, on_delete=models.CASCADE)
+    profile_with_any_set_type: models.OneToOneField[Any, Author] = models.OneToOneField(
+        Author, on_delete=models.CASCADE
+    )
 
 
 def annotation_matching_the_call_is_kept() -> None:
     assert_type(Annotated().editor, Author | None)
+
+
+def any_set_type_keeps_get_type() -> None:
+    assert_type(Annotated().author_with_any_set_type, Author)
+    assert_type(Annotated().profile_with_any_set_type, Author)
 
 
 class Reader(models.Model):
