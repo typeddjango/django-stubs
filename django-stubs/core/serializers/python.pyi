@@ -1,17 +1,22 @@
 from collections.abc import Iterable
-from typing import Any
+from typing import Any, NotRequired, TypedDict
 
 from django.core.serializers import base
 from django.db.models.base import Model
 
+class _PythonSerializedObject(TypedDict):
+    model: str
+    pk: NotRequired[Any]
+    fields: dict[str, Any]
+
 class Serializer(base.Serializer):
-    objects: list[Any]
-    def get_dump_object(self, obj: Model) -> dict[str, Any]: ...
+    objects: list[_PythonSerializedObject]
+    def get_dump_object(self, obj: Model) -> _PythonSerializedObject: ...
 
 class Deserializer(base.Deserializer):
     def __init__(
         self,
-        object_list: Iterable[dict[str, Any]],
+        object_list: Iterable[_PythonSerializedObject | dict[str, Any]],
         *,
         using: str = ...,
         ignorenonexistent: bool = False,
