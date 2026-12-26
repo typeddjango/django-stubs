@@ -1,10 +1,10 @@
 import datetime
 from collections.abc import Sequence
-from typing import Any, TypeAlias
+from typing import Any, Generic, TypeAlias
 
 from django.db import models
 from django.db.models.query import QuerySet, _OrderByFieldName
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpRequest, HttpResponse, HttpResponseBase
 from django.utils.datastructures import _IndexableCollection
 from django.utils.functional import _Getter
 from django.views.generic.base import View
@@ -13,6 +13,7 @@ from django.views.generic.list import MultipleObjectMixin, MultipleObjectTemplat
 from typing_extensions import TypeVar, override
 
 _M = TypeVar("_M", bound=models.Model)
+_ResponseT_co = TypeVar("_ResponseT_co", bound=HttpResponseBase, covariant=True, default=HttpResponse)
 _DatedItems: TypeAlias = tuple[_IndexableCollection[datetime.date] | None, _IndexableCollection[_M], dict[str, Any]]
 
 class YearMixin:
@@ -54,9 +55,9 @@ class DateMixin:
     def get_allow_future(self) -> bool: ...
     uses_datetime_field: _Getter[bool] | bool
 
-class BaseDateListView(MultipleObjectMixin[_M], DateMixin, View):
+class BaseDateListView(MultipleObjectMixin[_M], DateMixin, View, Generic[_M, _ResponseT_co]):
     date_list_period: str
-    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse: ...
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> _ResponseT_co: ...
     def get_dated_items(self) -> _DatedItems[_M]: ...
     @override
     def get_ordering(self) -> str | Sequence[_OrderByFieldName]: ...
@@ -66,58 +67,58 @@ class BaseDateListView(MultipleObjectMixin[_M], DateMixin, View):
         self, queryset: models.query.QuerySet[_M], date_type: str | None = ..., ordering: str = ...
     ) -> models.query.QuerySet[_M]: ...
 
-class BaseArchiveIndexView(BaseDateListView[_M]):
+class BaseArchiveIndexView(BaseDateListView[_M, _ResponseT_co]):
     context_object_name: str
     @override
     def get_dated_items(self) -> _DatedItems[_M]: ...
 
-class ArchiveIndexView(MultipleObjectTemplateResponseMixin, BaseArchiveIndexView[_M]):
+class ArchiveIndexView(MultipleObjectTemplateResponseMixin, BaseArchiveIndexView[_M, _ResponseT_co]):
     template_name_suffix: str
 
-class BaseYearArchiveView(YearMixin, BaseDateListView[_M]):
+class BaseYearArchiveView(YearMixin, BaseDateListView[_M, _ResponseT_co]):
     date_list_period: str
     make_object_list: bool
     @override
     def get_dated_items(self) -> _DatedItems[_M]: ...
     def get_make_object_list(self) -> bool: ...
 
-class YearArchiveView(MultipleObjectTemplateResponseMixin, BaseYearArchiveView[_M]):
+class YearArchiveView(MultipleObjectTemplateResponseMixin, BaseYearArchiveView[_M, _ResponseT_co]):
     template_name_suffix: str
 
-class BaseMonthArchiveView(YearMixin, MonthMixin, BaseDateListView[_M]):
+class BaseMonthArchiveView(YearMixin, MonthMixin, BaseDateListView[_M, _ResponseT_co]):
     date_list_period: str
     @override
     def get_dated_items(self) -> _DatedItems[_M]: ...
 
-class MonthArchiveView(MultipleObjectTemplateResponseMixin, BaseMonthArchiveView[_M]):
+class MonthArchiveView(MultipleObjectTemplateResponseMixin, BaseMonthArchiveView[_M, _ResponseT_co]):
     template_name_suffix: str
 
-class BaseWeekArchiveView(YearMixin, WeekMixin, BaseDateListView[_M]):
+class BaseWeekArchiveView(YearMixin, WeekMixin, BaseDateListView[_M, _ResponseT_co]):
     @override
     def get_dated_items(self) -> _DatedItems[_M]: ...
 
-class WeekArchiveView(MultipleObjectTemplateResponseMixin, BaseWeekArchiveView[_M]):
+class WeekArchiveView(MultipleObjectTemplateResponseMixin, BaseWeekArchiveView[_M, _ResponseT_co]):
     template_name_suffix: str
 
-class BaseDayArchiveView(YearMixin, MonthMixin, DayMixin, BaseDateListView[_M]):
+class BaseDayArchiveView(YearMixin, MonthMixin, DayMixin, BaseDateListView[_M, _ResponseT_co]):
     @override
     def get_dated_items(self) -> _DatedItems[_M]: ...
 
-class DayArchiveView(MultipleObjectTemplateResponseMixin, BaseDayArchiveView[_M]):
+class DayArchiveView(MultipleObjectTemplateResponseMixin, BaseDayArchiveView[_M, _ResponseT_co]):
     template_name_suffix: str
 
-class BaseTodayArchiveView(BaseDayArchiveView[_M]):
+class BaseTodayArchiveView(BaseDayArchiveView[_M, _ResponseT_co]):
     @override
     def get_dated_items(self) -> _DatedItems[_M]: ...
 
-class TodayArchiveView(MultipleObjectTemplateResponseMixin, BaseTodayArchiveView[_M]):
+class TodayArchiveView(MultipleObjectTemplateResponseMixin, BaseTodayArchiveView[_M, _ResponseT_co]):
     template_name_suffix: str
 
-class BaseDateDetailView(YearMixin, MonthMixin, DayMixin, DateMixin, BaseDetailView[_M]):
+class BaseDateDetailView(YearMixin, MonthMixin, DayMixin, DateMixin, BaseDetailView[_M, _ResponseT_co]):
     @override
     def get_object(self, queryset: QuerySet[_M] | None = ...) -> _M: ...
 
-class DateDetailView(SingleObjectTemplateResponseMixin, BaseDateDetailView[_M]):
+class DateDetailView(SingleObjectTemplateResponseMixin, BaseDateDetailView[_M, _ResponseT_co]):
     template_name_suffix: str
 
 def timezone_today() -> datetime.date: ...

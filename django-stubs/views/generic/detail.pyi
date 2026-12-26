@@ -1,11 +1,12 @@
 from typing import Any, Generic, overload
 
 from django.db import models
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpRequest, HttpResponse, HttpResponseBase
 from django.views.generic.base import ContextMixin, TemplateResponseMixin, View
 from typing_extensions import TypeVar
 
 _M = TypeVar("_M", bound=models.Model)
+_ResponseT_co = TypeVar("_ResponseT_co", bound=HttpResponseBase, covariant=True, default=HttpResponse)
 
 class SingleObjectMixin(ContextMixin, Generic[_M]):
     model: type[_M]
@@ -23,12 +24,12 @@ class SingleObjectMixin(ContextMixin, Generic[_M]):
     @overload
     def get_context_object_name(self, obj: Any) -> str | None: ...
 
-class BaseDetailView(SingleObjectMixin[_M], View):
+class BaseDetailView(SingleObjectMixin[_M], View, Generic[_M, _ResponseT_co]):
     object: _M
-    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse: ...
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> _ResponseT_co: ...
 
 class SingleObjectTemplateResponseMixin(TemplateResponseMixin):
     template_name_field: str | None
     template_name_suffix: str
 
-class DetailView(SingleObjectTemplateResponseMixin, BaseDetailView[_M]): ...
+class DetailView(SingleObjectTemplateResponseMixin, BaseDetailView[_M, _ResponseT_co]): ...
