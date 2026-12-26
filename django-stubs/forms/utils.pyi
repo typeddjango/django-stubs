@@ -14,6 +14,8 @@ from typing_extensions import override
 _DataT: TypeAlias = Mapping[str, Any]  # ruff: ignore[unused-private-type-alias]
 
 _FilesT: TypeAlias = MultiValueDict[str, UploadedFile[Any]]  # ruff: ignore[unused-private-type-alias]
+# A form stores the `files` it is given as is, tests commonly pass a plain dict.
+_FilesInput: TypeAlias = Mapping[str, UploadedFile[Any]]  # ruff: ignore[unused-private-type-alias]
 
 def pretty_name(name: str) -> str: ...
 def flatatt(attrs: dict[str, Any]) -> SafeString: ...

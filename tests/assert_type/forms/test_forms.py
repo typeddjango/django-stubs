@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, assert_type
 
+from django import forms
 from django.contrib.messages.views import SuccessMessageMixin
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.views.generic.edit import FormMixin
 
 if TYPE_CHECKING:
@@ -26,3 +28,12 @@ class FormFirstView(FormMixin[Any], SuccessMessageMixin[Any]):
 
 class SuccessMessageFirstView(SuccessMessageMixin[Any], FormMixin[Any]):
     pass
+
+
+class UploadForm(forms.Form):
+    file = forms.FileField()
+
+
+# Tests commonly bind uploaded files from a plain dict
+def test_files_from_dict() -> None:
+    UploadForm({}, {"file": SimpleUploadedFile("test.txt", b"content")})
