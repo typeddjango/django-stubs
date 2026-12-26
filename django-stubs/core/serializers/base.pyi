@@ -1,4 +1,4 @@
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import IO, Any
 
 from django.db.models.base import Model
@@ -63,7 +63,11 @@ class Serializer:
 class Deserializer:
     options: dict[str, Any]
     stream: IO[str] | IO[bytes]
-    def __init__(self, stream_or_string: bytes | str | IO[bytes] | IO[str], **options: Any) -> None: ...
+    def __init__(
+        self,
+        stream_or_string: bytes | str | IO[bytes] | IO[str] | Iterable[Mapping[str, Any]],
+        **options: Any,
+    ) -> None: ...
     def __iter__(self) -> Deserializer: ...
     def __next__(self) -> Any: ...
 
