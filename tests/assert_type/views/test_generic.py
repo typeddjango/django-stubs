@@ -152,7 +152,7 @@ class DownloadDeleteView(DeleteView[MyModel, ConfirmForm, HttpResponseBase]):
         return FileResponse(BytesIO(b"report"))
 
 
-class DownloadArchiveIndexView(ArchiveIndexView[MyModel, HttpResponseBase]):
+class DownloadArchiveIndexView(ArchiveIndexView[MyModel, FileResponse]):
     @override
     def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> FileResponse:
         return FileResponse(BytesIO(b"report"))
@@ -164,7 +164,7 @@ def response_type_reaches_every_handler(
     create_view: DownloadCreateView,
     update_view: UpdateView[MyModel, forms.ModelForm[MyModel], HttpResponseBase],
     delete_view: DownloadDeleteView,
-    date_detail_view: DateDetailView[MyModel, HttpResponseBase],
+    date_detail_view: DateDetailView[MyModel, FileResponse],
 ) -> None:
     assert_type(form_view.get(request), HttpResponseBase)
     assert_type(form_view.post(request), HttpResponseBase)
@@ -176,7 +176,7 @@ def response_type_reaches_every_handler(
     assert_type(update_view.post(request), HttpResponseBase)
     assert_type(delete_view.post(request), HttpResponseBase)
     assert_type(delete_view.delete(request), HttpResponseBase)
-    assert_type(date_detail_view.get(request), HttpResponseBase)
+    assert_type(date_detail_view.get(request), FileResponse)
 
 
 # A view that returns an `HttpResponse` is accepted where the wider type is expected.
