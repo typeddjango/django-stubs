@@ -1,5 +1,5 @@
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from typing import IO, Any
+from typing import IO, Any, TypeAlias
 
 from django.db.models.base import Model
 from django.db.models.fields import Field
@@ -60,12 +60,14 @@ class Serializer:
     def handle_m2m_field(self, obj: Any, field: Any) -> None: ...
     def getvalue(self) -> bytes | str | None: ...
 
+_StreamOrString: TypeAlias = bytes | str | IO[bytes] | IO[str]
+
 class Deserializer:
     options: dict[str, Any]
     stream: IO[str] | IO[bytes]
     def __init__(
         self,
-        stream_or_string: bytes | str | IO[bytes] | IO[str] | Iterable[Mapping[str, Any]],
+        stream_or_string: _StreamOrString | Iterable[Mapping[str, Any]],
         **options: Any,
     ) -> None: ...
     def __iter__(self) -> Deserializer: ...
