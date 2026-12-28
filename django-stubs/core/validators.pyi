@@ -1,6 +1,6 @@
 from collections.abc import Callable, Collection, Container, Sequence, Sized
 from decimal import Decimal
-from re import Pattern, RegexFlag
+from re import Pattern
 from typing import Any, TypeAlias
 
 from django.core.files.base import File
@@ -26,7 +26,7 @@ class RegexValidator(_Deconstructible):
         message: _StrOrPromise | None = None,
         code: str | None = None,
         inverse_match: bool | None = None,
-        flags: RegexFlag | None = None,
+        flags: int | None = None,
     ) -> None: ...
     def __call__(self, value: Any) -> None: ...
 
