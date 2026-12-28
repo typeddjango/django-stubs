@@ -13,3 +13,7 @@ URLValidator(schemes=frozenset({"git"}))
 RegexValidator(r"^\d+$", flags=0)
 RegexValidator(r"^\d+$", flags=re.IGNORECASE | re.ASCII)
 RegexValidator(r"^\d+$", flags=999)  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]  # pyrefly: ignore[bad-argument-type]  # ty: ignore[invalid-argument-type]
+
+
+class CaseInsensitiveValidator(RegexValidator):
+    flags = re.IGNORECASE

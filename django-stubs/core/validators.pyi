@@ -19,7 +19,7 @@ class RegexValidator(_Deconstructible):
     message: _StrOrPromise
     code: str
     inverse_match: bool
-    flags: int
+    flags: RegexFlag | Literal[0]
     def __init__(
         self,
         regex: _Regex | None = None,
