@@ -6,7 +6,7 @@ from typing_extensions import override
 
 
 def test_items_string_sequence() -> None:
-    class StaticViewSitemap(Sitemap[str]):  # pyright: ignore[reportUnusedClass]
+    class StaticViewSitemap(Sitemap[str]):
         priority = 1
         changefreq = "always"
 
