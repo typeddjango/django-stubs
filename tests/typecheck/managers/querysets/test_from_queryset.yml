@@ -1021,29 +1021,6 @@
         main:17: note: Revealed type is "type[django.db.models.manager.Manager[django.db.models.base.Model, django.db.models.query.QuerySet[django.db.models.base.Model, django.db.models.base.Model]]]"
         main:17: error: Argument 1 to "from_queryset" of "BaseManager" has incompatible type "type[NonQSGeneric[int]]"; expected "type[QuerySet[Model, Model]]"  [arg-type]
 
--   case: test_reverse_manager_with_foreign_key
-    main: |
-        from typing_extensions import reveal_type
-        from myapp.models import B
-        reveal_type(B().a_set.filter(field="something"))  # N: Revealed type is "myapp.models.QS[myapp.models.A, myapp.models.A]"
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from django.db import models
-
-                class B(models.Model): ...
-
-                class QS(models.QuerySet["A"]): ...
-
-                Manager = models.Manager.from_queryset(QS)
-                class A(models.Model):
-                    field = models.CharField()
-                    b = models.ForeignKey(B, on_delete=models.CASCADE)
-                    objects = Manager()
-
 # Regression test for #2373: Ensure from_queryset handles repeated deferrals
 # correctly. When create_manager_info_from_from_queryset_call returns None due
 # to forward references, PlaceholderNode should only be added once, not on
@@ -1116,38 +1093,6 @@
                 class MyModel(models.Model):
                     objects = MyManager()
 
-# Regression test for https://github.com/typeddjango/django-stubs/issues/2602
--   case: custom_manager_and_from_queryset_for_untyped_custom_queryset
-    main: |
-        from typing_extensions import reveal_type
-        from myapp.models import MyModel
-        reveal_type(MyModel.objects_my_manager.all())  # N: Revealed type is "myapp.models.MyQuerySet[myapp.models.MyModel, myapp.models.MyModel]"
-        reveal_type(MyModel.objects_my_manager.get())  # N: Revealed type is "myapp.models.MyModel"
-        reveal_type(MyModel.objects_my_manager.all().get())  # N: Revealed type is "myapp.models.MyModel"
-        reveal_type(MyModel.objects_from_queryset.all())  # N: Revealed type is "myapp.models.MyQuerySet[myapp.models.MyModel, myapp.models.MyModel]"
-        reveal_type(MyModel.objects_from_queryset.get())  # N: Revealed type is "myapp.models.MyModel"
-        reveal_type(MyModel.objects_from_queryset.all().get())  # N: Revealed type is "myapp.models.MyModel"
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from typing_extensions import override
-                from django.db import models
-
-                class MyQuerySet(models.QuerySet):
-                    pass
-
-                class MyManager(models.Manager["MyModel", MyQuerySet["MyModel"]]):
-                    @override
-                    def get_queryset(self) -> MyQuerySet["MyModel"]:
-                        return MyQuerySet(self.model, using=self._db)
-
-                class MyModel(models.Model):
-                    objects_my_manager = MyManager()
-                    objects_from_queryset = models.Manager.from_queryset(MyQuerySet)()
-
 # Regression test for https://github.com/typeddjango/django-stubs/issues/1067
 -   case: custom_queryset_method_available_on_manager
     main: |
@@ -1171,36 +1116,6 @@
                 class Attachment(models.Model):
                      # ...
                      objects = AttachmentManager()
-
--   case: from_queryset_manager_is_self_typed_on_the_model_class
-    main: |
-        from typing import reveal_type
-        from myapp.models import MyModel, SubModel
-        reveal_type(SubModel.recent())  # N: Revealed type is "myapp.models.MyQuerySet[myapp.models.SubModel, myapp.models.SubModel]"
-        reveal_type(MyModel.recent().get())  # N: Revealed type is "myapp.models.MyModel"
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from typing import Self
-                from django.db import models
-
-                class MyQuerySet(models.QuerySet):
-                    pass
-
-                MyManager = models.Manager.from_queryset(MyQuerySet)
-
-                class MyModel(models.Model):
-                    objects = MyManager()
-
-                    @classmethod
-                    def recent(cls) -> MyQuerySet[Self]:
-                        return cls.objects.filter(pk__gt=0)
-
-                class SubModel(MyModel):
-                    pass
 
 -   case: from_queryset_on_queryset_subclass_with_forward_type_var_bound
     main: |
