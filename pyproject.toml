@@ -119,6 +119,8 @@ reportMissingSuperCall = "none"
 reportPrivateUsage = "none"
 # Stubs don't need the actual modules to be installed
 reportMissingModuleSource = "none"
+# Declaring a class is often the whole test case
+reportUnusedClass = "none"
 
 [tool.pyrefly]
 # Respect only `# pyrefly: ignore` (ignore `# type: ignore`)
