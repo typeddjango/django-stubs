@@ -4,11 +4,12 @@ from typing import Any, Generic, Protocol, overload, type_check_only
 from django.core.paginator import Page, Paginator, _SupportsPagination
 from django.db.models import Model, QuerySet
 from django.db.models.query import _OrderByFieldName
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpRequest, HttpResponse, HttpResponseBase
 from django.views.generic.base import ContextMixin, TemplateResponseMixin, View
 from typing_extensions import TypeVar, override
 
 _M = TypeVar("_M", bound=Model)
+_ResponseT_co = TypeVar("_ResponseT_co", bound=HttpResponseBase, covariant=True, default=HttpResponse)
 
 @type_check_only
 class _HasModel(Protocol):
@@ -50,11 +51,11 @@ class MultipleObjectMixin(ContextMixin, Generic[_M]):
         self, *, object_list: _SupportsPagination[_M] | None = ..., **kwargs: Any
     ) -> dict[str, Any]: ...
 
-class BaseListView(MultipleObjectMixin[_M], View):
+class BaseListView(MultipleObjectMixin[_M], View, Generic[_M, _ResponseT_co]):
     object_list: _SupportsPagination[_M]
-    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse: ...
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> _ResponseT_co: ...
 
 class MultipleObjectTemplateResponseMixin(TemplateResponseMixin):
     template_name_suffix: str
 
-class ListView(MultipleObjectTemplateResponseMixin, BaseListView[_M]): ...
+class ListView(MultipleObjectTemplateResponseMixin, BaseListView[_M, _ResponseT_co]): ...
