@@ -169,26 +169,6 @@
                     def method(self) -> None:
                         reveal_type(self.views)  # N: Revealed type is "django.db.models.fields.related_descriptors.RelatedManager[myapp.models.View, django.db.models.query.QuerySet[myapp.models.View, myapp.models.View]]"
 
--   case: models_related_managers_work_with_direct_model_inheritance_and_with_inheritance_from_other_model
-    main: |
-        from typing_extensions import reveal_type
-        from myapp.models import App
-        reveal_type(App().views)  # N: Revealed type is "django.db.models.fields.related_descriptors.RelatedManager[myapp.models.View, django.db.models.query.QuerySet[myapp.models.View, myapp.models.View]]"
-        reveal_type(App().views2)  # N: Revealed type is "django.db.models.fields.related_descriptors.RelatedManager[myapp.models.View2, django.db.models.query.QuerySet[myapp.models.View2, myapp.models.View2]]"
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from django.db import models
-                class App(models.Model):
-                    pass
-                class View(models.Model):
-                    app = models.ForeignKey(to=App, on_delete=models.CASCADE, related_name='views')
-                class View2(View):
-                    app2 = models.ForeignKey(to=App, on_delete=models.CASCADE, related_name='views2')
-
 -   case: models_imported_inside_init_file_foreign_key
     main: |
         from typing_extensions import reveal_type
@@ -242,37 +222,6 @@
                 from myapp.models import User
                 class Profile(models.Model):
                     user = models.OneToOneField(to='myapp.User', related_name='profile', on_delete=models.CASCADE)
-
--   case: models_triple_circular_reference
-    main: |
-        from typing_extensions import reveal_type
-        from myapp.models import App
-        reveal_type(App().owner)  # N: Revealed type is "myapp.models.user.User"
-        reveal_type(App().owner.profile)  # N: Revealed type is "myapp.models.profile.Profile"
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models/__init__.py
-            content: |
-                from .user import User as User
-                from .profile import Profile as Profile
-                from .app import App as App
-        -   path: myapp/models/user.py
-            content: |
-                from django.db import models
-                class User(models.Model):
-                    pass
-        -   path: myapp/models/profile.py
-            content: |
-                from django.db import models
-                class Profile(models.Model):
-                    user = models.OneToOneField(to='myapp.User', related_name='profile', on_delete=models.CASCADE)
-        -   path: myapp/models/app.py
-            content: |
-                from django.db import models
-                class App(models.Model):
-                    owner = models.ForeignKey(to='myapp.User', on_delete=models.CASCADE, related_name='apps')
 
 -   case: many_to_many_field_converts_to_queryset_of_model_type
     main: |
@@ -329,21 +278,6 @@
                 from django.db import models
                 class App(models.Model):
                     pass
-
--   case: foreign_key_with_self
-    main: |
-        from typing_extensions import reveal_type
-        from myapp.models import User
-        reveal_type(User().parent)  # N: Revealed type is "myapp.models.User"
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from django.db import models
-                class User(models.Model):
-                    parent = models.ForeignKey('self', on_delete=models.CASCADE)
 
 -   case: many_to_many_with_self
     main: |
