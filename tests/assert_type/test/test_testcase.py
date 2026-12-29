@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import sys
 import warnings
+from datetime import date
 from typing import assert_type
 from unittest.case import _AssertRaisesContext, _AssertWarnsContext
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.core.handlers.wsgi import WSGIRequest
+from django.forms import DateField, IntegerField
 from django.test.client import Client
 from django.test.testcases import TestCase, _AssertTemplateNotUsedContext, _AssertTemplateUsedContext
 
@@ -78,3 +80,7 @@ class ExampleTestCase(TestCase):
         with self.assertWarnsMessage((UserWarning, DeprecationWarning), "careful"):
             warnings.warn("careful", UserWarning, stacklevel=1)
             return 1
+
+    def test_assert_field_output(self) -> None:
+        assert_type(self.assertFieldOutput(IntegerField, {"1": 1}, {"a": ["Enter a whole number."]}), None)
+        self.assertFieldOutput(DateField, {"2020-01-02": date(2020, 1, 2)}, {}, empty_value=None)

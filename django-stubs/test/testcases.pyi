@@ -13,7 +13,7 @@ from django.core.servers.basehttp import ThreadedWSGIServer, WSGIRequestHandler
 from django.db import connections as connections
 from django.db.backends.base.base import BaseDatabaseWrapper
 from django.forms import BaseForm, BaseFormSet
-from django.forms.fields import EmailField
+from django.forms.fields import Field
 from django.http import HttpRequest
 from django.http.response import FileResponse, HttpResponseBase
 from django.template.base import Template
@@ -196,13 +196,13 @@ class SimpleTestCase(unittest.TestCase):
     ) -> None: ...
     def assertFieldOutput(
         self,
-        fieldclass: type[EmailField],
-        valid: dict[str, str],
-        invalid: dict[str, list[str]],
+        fieldclass: type[Field],
+        valid: Mapping[Any, object],
+        invalid: Mapping[Any, list[str]],
         field_args: Iterable[Any] | None = None,
         field_kwargs: Mapping[str, Any] | None = None,
-        empty_value: str = "",
-    ) -> Any: ...
+        empty_value: object = "",
+    ) -> None: ...
     def assertHTMLEqual(self, html1: str, html2: str, msg: str | None = None) -> None: ...
     def assertHTMLNotEqual(self, html1: str, html2: str, msg: str | None = None) -> None: ...
     def assertInHTML(self, needle: str, haystack: str, count: int | None = None, msg_prefix: str = "") -> None: ...
