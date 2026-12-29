@@ -226,13 +226,15 @@ def create_new_manager_class_from_from_queryset_method(ctx: DynamicClassDefConte
         return
 
 
-def register_dynamically_created_manager(fullname: str, manager_name: str, manager_base: TypeInfo) -> None:
-    manager_base.metadata.setdefault("from_queryset_managers", {})
+def register_dynamically_created_manager(
+    fullname: str, manager_name: str, manager_base: TypeInfo, queryset_info: TypeInfo
+) -> None:
     # The `__module__` value of the manager type created by Django's
     # `.from_queryset` is `django.db.models.manager`. But we put new type(s) in the
     # module currently being processed, so we'll map those together through metadata.
-    runtime_fullname = f"django.db.models.manager.{manager_name}"
-    manager_base.metadata["from_queryset_managers"][runtime_fullname] = fullname
+    # Stored on the queryset, as querysets from different modules can share a class name.
+    generated_managers = queryset_info.metadata.setdefault("from_queryset_managers", {})
+    generated_managers.setdefault(manager_base.fullname, {})[manager_name] = fullname
 
 
 def create_manager_info_from_from_queryset_call(
@@ -303,6 +305,7 @@ def create_manager_info_from_from_queryset_call(
             fullname=new_manager_info.fullname,
             manager_name=manager_name,
             manager_base=base_manager_info,
+            queryset_info=queryset_info,
         )
 
     # Add the new manager to the current module
@@ -427,6 +430,7 @@ def _get_or_create_manager_class_for_queryset(
             fullname=new_manager_info.fullname,
             manager_name=name,
             manager_base=runtime_manager_base,
+            queryset_info=queryset_info,
         )
 
     # Insert at module level, keyed by the manager's unique `name` to sidestep
