@@ -7,7 +7,7 @@ from django.core.files.images import ImageFile
 from django.core.files.storage import Storage
 from django.db.models.base import Model
 from django.db.models.expressions import Expression
-from django.db.models.fields import NOT_PROVIDED, Field, FieldInitKwargs, _ST_contra
+from django.db.models.fields import NOT_PROVIDED, Field, FieldInitKwargs
 from django.db.models.query_utils import DeferredAttribute
 from django.db.models.utils import AltersData
 from django.utils.functional import _StrOrPromise
@@ -48,7 +48,7 @@ class FileDescriptor(DeferredAttribute):
     field: FileField
     @override
     def __get__(self, instance: Model | None, cls: type[Model] | None = None) -> FieldFile | FileDescriptor: ...
-    def __set__(self, instance: Model, value: Any | None) -> None: ...
+    def __set__(self, instance: Model, value: str | File[Any] | None) -> None: ...
 
 _M_contra = TypeVar("_M_contra", bound=Model, contravariant=True)
 
@@ -58,11 +58,14 @@ class _UploadToCallable(Protocol[_M_contra]):
 
 # The stored name, as `values()` or an aggregate return it. Attribute access wraps it in `attr_class`.
 _GT_File_co = TypeVar("_GT_File_co", covariant=True, default=str)
+# What assignment accepts: a name or a `File`, which attribute access wraps in `attr_class`.
+# `File[bytes] | File[str]` rather than `File[Any]` keeps `Any` out of a bare field's type (see `_FileFieldT`).
+_ST_File_contra = TypeVar("_ST_File_contra", contravariant=True, default=str | File[bytes] | File[str])
 # Keep overload self types consistent when generics contain Any: https://github.com/python/mypy/issues/11347
 _FileFieldT = TypeVar("_FileFieldT", bound=FileField[Any, Any])
 _ImageFieldT = TypeVar("_ImageFieldT", bound=ImageField[Any, Any])
 
-class FileField(Field[_ST_contra, _GT_File_co]):
+class FileField(Field[_ST_File_contra, _GT_File_co]):
     attr_class: type[FieldFile]
     descriptor_class: type[FileDescriptor]
     storage: Storage
@@ -84,7 +87,7 @@ class FileField(Field[_ST_contra, _GT_File_co]):
     # `FileField(null=True)`: the `self` annotation gives the nullable type.
     @overload
     def __init__(
-        self: FileField[Any | None, str | None],
+        self: FileField[str | File[bytes] | File[str] | None, str | None],
         verbose_name: _StrOrPromise | None = None,
         name: str | None = None,
         upload_to: StrPath | _UploadToCallable[Any] = "",
@@ -151,14 +154,14 @@ class FileField(Field[_ST_contra, _GT_File_co]):
 class ImageFileDescriptor(FileDescriptor):
     field: ImageField
     @override
-    def __set__(self, instance: Model, value: str | None) -> None: ...
+    def __set__(self, instance: Model, value: str | File[Any] | None) -> None: ...
 
 class ImageFieldFile(ImageFile, FieldFile[_NameT_co]):
     field: ImageField
     @override
     def delete(self, save: bool = True) -> None: ...
 
-class ImageField(FileField[_ST_contra, _GT_File_co]):
+class ImageField(FileField[_ST_File_contra, _GT_File_co]):
     attr_class: type[ImageFieldFile]
     descriptor_class: type[ImageFileDescriptor]
     # `ImageField()` or `ImageField(null=False)`: keeps the type var defaults.
@@ -180,7 +183,7 @@ class ImageField(FileField[_ST_contra, _GT_File_co]):
     # `ImageField(null=True)`: the `self` annotation gives the nullable type.
     @overload
     def __init__(
-        self: ImageField[Any | None, str | None],
+        self: ImageField[str | File[bytes] | File[str] | None, str | None],
         verbose_name: _StrOrPromise | None = None,
         name: str | None = None,
         width_field: str | None = None,

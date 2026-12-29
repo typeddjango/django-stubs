@@ -1,13 +1,15 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, assert_type
+from typing import TYPE_CHECKING, assert_type
 
+from django.core.files.base import ContentFile, File
 from django.core.files.storage import Storage
 from django.db import models
 from django.db.models.fields.files import FieldFile, FileDescriptor, ImageFieldFile, ImageFileDescriptor
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+    from pathlib import Path
 
 
 class MyModel(models.Model):
@@ -50,6 +52,19 @@ def named_field_file_rejects_a_nullable_field(file: FieldFile[str]) -> None:
     named_field_file_rejects_a_nullable_field(instance.null_file)  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]  # pyrefly: ignore[bad-argument-type]  # ty: ignore[invalid-argument-type]
 
 
+def assignment_takes_a_name_or_a_file(path: Path) -> None:
+    # Attribute access wraps a `str` name, `None` or a `File` in `attr_class`.
+    # Any other value would be read back as it is.
+    instance.file = "documents/report.pdf"
+    instance.file = ContentFile(b"data", name="report.pdf")
+    instance.file = instance.null_file
+    instance.image = File(path.open("rb"))
+    instance.null_file = None
+    instance.null_image = None
+    instance.file = None  # type: ignore[assignment]  # pyright: ignore[reportAttributeAccessIssue]  # pyrefly: ignore[bad-argument-type]  # ty: ignore[invalid-assignment]
+    instance.file = path  # type: ignore[assignment]  # pyright: ignore[reportAttributeAccessIssue]  # pyrefly: ignore[bad-argument-type]  # ty: ignore[invalid-assignment]
+
+
 def image_field_accepts_file_field_kwargs() -> None:
     # ImageField forwards `upload_to`/`storage` to FileField at runtime, so both must type-check.
     class WithKwargs(models.Model):
@@ -88,8 +103,8 @@ class WithUploadTo(models.Model):
 
 def file_field_get_type_is_the_stored_name(flag: bool) -> None:
     # `values()` and aggregates return the stored name, only attribute access wraps it in a `FieldFile`.
-    assert_type(models.FileField(), models.FileField[Any, str])
-    assert_type(models.FileField(null=True), models.FileField[Any | None, str | None])
-    assert_type(models.ImageField(null=True), models.ImageField[Any | None, str | None])
+    assert_type(models.FileField(), models.FileField[str | File[bytes] | File[str], str])
+    assert_type(models.FileField(null=True), models.FileField[str | File[bytes] | File[str] | None, str | None])
+    assert_type(models.ImageField(null=True), models.ImageField[str | File[bytes] | File[str] | None, str | None])
     models.FileField(null=flag)  # type: ignore[deprecated]  # pyright: ignore[reportDeprecated]  # pyrefly: ignore[deprecated]  # ty: ignore[deprecated]
     models.ImageField(null=flag)  # type: ignore[deprecated]  # pyright: ignore[reportDeprecated]  # pyrefly: ignore[deprecated]  # ty: ignore[deprecated]
