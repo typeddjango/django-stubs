@@ -197,11 +197,11 @@ class SimpleTestCase(unittest.TestCase):
     def assertFieldOutput(
         self,
         fieldclass: type[Field],
-        valid: Mapping[Any, Any],
+        valid: Mapping[Any, object],
         invalid: Mapping[Any, list[str]],
         field_args: Iterable[Any] | None = None,
         field_kwargs: Mapping[str, Any] | None = None,
-        empty_value: Any = "",
+        empty_value: object = "",
     ) -> None: ...
     def assertHTMLEqual(self, html1: str, html2: str, msg: str | None = None) -> None: ...
     def assertHTMLNotEqual(self, html1: str, html2: str, msg: str | None = None) -> None: ...
