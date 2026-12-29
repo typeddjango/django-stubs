@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, assert_type
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, assert_type
 
 from django.core.files.base import ContentFile, File
 from django.core.files.storage import Storage
@@ -9,7 +10,6 @@ from django.db.models.fields.files import FieldFile, FileDescriptor, ImageFieldF
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-    from pathlib import Path
 
 
 class MyModel(models.Model):
@@ -87,6 +87,34 @@ def custom_attr_class_is_the_read_type() -> None:
     assert_type(instance.doc, CustomFieldFile)  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
     assert_type(instance.null_doc, CustomFieldFile)  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
     assert_type(instance.pic, CustomImageFieldFile)  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
+
+
+def annotated_attr_class_is_the_read_type() -> None:
+    # Narrowing the mutable `attr_class` is an incompatible override in pyright, pyrefly and ty.
+    class CustomFieldFile(FieldFile): ...
+
+    class CustomImageFieldFile(ImageFieldFile): ...
+
+    class CustomFileField(models.FileField):
+        attr_class: type[CustomFieldFile] = CustomFieldFile  # pyright: ignore[reportIncompatibleVariableOverride]  # pyrefly: ignore[bad-override-mutable-attribute]  # ty: ignore[incompatible-mutable-override]
+
+    class CustomImageField(models.ImageField):
+        attr_class: type[CustomImageFieldFile] = CustomImageFieldFile  # pyright: ignore[reportIncompatibleVariableOverride]  # pyrefly: ignore[bad-override-mutable-attribute]  # ty: ignore[incompatible-mutable-override]
+
+    class CustomPathFileField(models.FileField[Any, Path]):
+        attr_class: type[CustomFieldFile] = CustomFieldFile  # pyright: ignore[reportIncompatibleVariableOverride]  # pyrefly: ignore[bad-override-mutable-attribute]  # ty: ignore[incompatible-mutable-override]
+
+    class WithCustomFiles(models.Model):
+        doc = CustomFileField()
+        null_doc = CustomFileField(null=True)
+        pic = CustomImageField()
+        path = CustomPathFileField()
+
+    instance = WithCustomFiles()
+    assert_type(instance.doc, CustomFieldFile)
+    assert_type(instance.null_doc, CustomFieldFile)
+    assert_type(instance.pic, CustomImageFieldFile)
+    assert_type(instance.path, CustomFieldFile)
 
 
 def image_field_accepts_file_field_kwargs() -> None:
