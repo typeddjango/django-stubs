@@ -65,6 +65,30 @@ def assignment_takes_a_name_or_a_file(path: Path) -> None:
     instance.file = path  # type: ignore[assignment]  # pyright: ignore[reportAttributeAccessIssue]  # pyrefly: ignore[bad-argument-type]  # ty: ignore[invalid-assignment]
 
 
+def custom_attr_class_is_the_read_type() -> None:
+    class CustomFieldFile(FieldFile): ...
+
+    class CustomImageFieldFile(ImageFieldFile): ...
+
+    class CustomFileField(models.FileField):
+        attr_class = CustomFieldFile
+
+    class CustomImageField(models.ImageField):
+        attr_class = CustomImageFieldFile
+
+    class WithCustomFiles(models.Model):
+        doc = CustomFileField()
+        null_doc = CustomFileField(null=True)
+        pic = CustomImageField()
+
+    instance = WithCustomFiles()
+    # pyrefly and ty give an unannotated `attr_class` the base class's annotation:
+    # https://github.com/pyrefly-org/pyrefly/issues/6128
+    assert_type(instance.doc, CustomFieldFile)  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
+    assert_type(instance.null_doc, CustomFieldFile)  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
+    assert_type(instance.pic, CustomImageFieldFile)  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
+
+
 def image_field_accepts_file_field_kwargs() -> None:
     # ImageField forwards `upload_to`/`storage` to FileField at runtime, so both must type-check.
     class WithKwargs(models.Model):

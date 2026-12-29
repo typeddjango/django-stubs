@@ -64,6 +64,24 @@ _ST_File_contra = TypeVar("_ST_File_contra", contravariant=True, default=str | F
 # Keep overload self types consistent when generics contain Any: https://github.com/python/mypy/issues/11347
 _FileFieldT = TypeVar("_FileFieldT", bound=FileField[Any, Any])
 _ImageFieldT = TypeVar("_ImageFieldT", bound=ImageField[Any, Any])
+_FieldFileT_co = TypeVar("_FieldFileT_co", bound=FieldFile, covariant=True)
+
+# A field that keeps the built-in `attr_class` and stores a `str` name. `attr_class` is a mutable attribute, so a
+# field that sets its own `attr_class` to a subclass does not match.
+@type_check_only
+class _NamedFileField(Protocol):
+    attr_class: type[FieldFile]
+    def value_from_object(self, obj: Model) -> str: ...
+
+@type_check_only
+class _NamedImageField(Protocol):
+    attr_class: type[ImageFieldFile]
+    def value_from_object(self, obj: Model) -> str: ...
+
+@type_check_only
+class _HasAttrClass(Protocol[_FieldFileT_co]):
+    @property
+    def attr_class(self) -> type[_FieldFileT_co]: ...
 
 class FileField(Field[_ST_File_contra, _GT_File_co]):
     attr_class: type[FieldFile]
@@ -135,11 +153,12 @@ class FileField(Field[_ST_File_contra, _GT_File_co]):
     @overload
     @type_check_only
     @override
-    def __get__(self: FileField[Any, str], instance: Model, owner: Any) -> FieldFile[str]: ...
+    def __get__(self: _NamedFileField, instance: Model, owner: Any) -> FieldFile[str]: ...
+    # Django wraps the stored name in the field's `attr_class`.
     @overload
     @type_check_only
     @override
-    def __get__(self: _FileFieldT, instance: Model, owner: Any) -> FieldFile: ...
+    def __get__(self: _HasAttrClass[_FieldFileT_co], instance: Model, owner: Any) -> _FieldFileT_co: ...
     # non-Model instances
     @overload
     @type_check_only
@@ -238,11 +257,11 @@ class ImageField(FileField[_ST_File_contra, _GT_File_co]):
     @overload
     @type_check_only
     @override
-    def __get__(self: ImageField[Any, str], instance: Model, owner: Any) -> ImageFieldFile[str]: ...
+    def __get__(self: _NamedImageField, instance: Model, owner: Any) -> ImageFieldFile[str]: ...
     @overload
     @type_check_only
     @override
-    def __get__(self: _ImageFieldT, instance: Model, owner: Any) -> ImageFieldFile: ...
+    def __get__(self: _HasAttrClass[_FieldFileT_co], instance: Model, owner: Any) -> _FieldFileT_co: ...
     # non-Model instances
     @overload
     @type_check_only
