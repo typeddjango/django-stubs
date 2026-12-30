@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, assert_type
 
+from django.core.files.base import ContentFile, File
 from django.core.files.storage import Storage
 from django.db import models
 from django.db.models.fields.files import FieldFile, FileDescriptor, ImageFieldFile, ImageFileDescriptor
@@ -50,6 +52,71 @@ def named_field_file_rejects_a_nullable_field(file: FieldFile[str]) -> None:
     named_field_file_rejects_a_nullable_field(instance.null_file)  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]  # pyrefly: ignore[bad-argument-type]  # ty: ignore[invalid-argument-type]
 
 
+def assignment_takes_a_name_or_a_file(path: Path) -> None:
+    # Attribute access wraps a `str` name, `None` or a `File` in `attr_class`.
+    # Any other value would be read back as it is.
+    instance.file = "documents/report.pdf"
+    instance.file = ContentFile(b"data", name="report.pdf")
+    instance.file = instance.null_file
+    instance.image = File(path.open("rb"))
+    instance.null_file = None
+    instance.null_image = None
+    instance.file = None  # type: ignore[assignment]  # pyright: ignore[reportAttributeAccessIssue]  # pyrefly: ignore[bad-argument-type]  # ty: ignore[invalid-assignment]
+    instance.file = path  # type: ignore[assignment]  # pyright: ignore[reportAttributeAccessIssue]  # pyrefly: ignore[bad-argument-type]  # ty: ignore[invalid-assignment]
+
+
+def custom_attr_class_is_the_read_type() -> None:
+    class CustomFieldFile(FieldFile): ...
+
+    class CustomImageFieldFile(ImageFieldFile): ...
+
+    class CustomFileField(models.FileField):
+        attr_class = CustomFieldFile
+
+    class CustomImageField(models.ImageField):
+        attr_class = CustomImageFieldFile
+
+    class WithCustomFiles(models.Model):
+        doc = CustomFileField()
+        null_doc = CustomFileField(null=True)
+        pic = CustomImageField()
+
+    instance = WithCustomFiles()
+    # pyrefly and ty give an unannotated `attr_class` the base class's annotation:
+    # https://github.com/pyrefly-org/pyrefly/issues/6128
+    assert_type(instance.doc, CustomFieldFile)  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
+    assert_type(instance.null_doc, CustomFieldFile)  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
+    assert_type(instance.pic, CustomImageFieldFile)  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
+
+
+def annotated_attr_class_is_the_read_type() -> None:
+    # Narrowing the mutable `attr_class` is an incompatible override in pyright, pyrefly and ty.
+    class CustomFieldFile(FieldFile): ...
+
+    class CustomImageFieldFile(ImageFieldFile): ...
+
+    class CustomFileField(models.FileField):
+        attr_class: type[CustomFieldFile] = CustomFieldFile  # pyright: ignore[reportIncompatibleVariableOverride]  # pyrefly: ignore[bad-override-mutable-attribute]  # ty: ignore[incompatible-mutable-override]
+
+    class CustomImageField(models.ImageField):
+        attr_class: type[CustomImageFieldFile] = CustomImageFieldFile  # pyright: ignore[reportIncompatibleVariableOverride]  # pyrefly: ignore[bad-override-mutable-attribute]  # ty: ignore[incompatible-mutable-override]
+
+    class CustomPathFileField(models.FileField[Any, Path]):
+        attr_class: type[CustomFieldFile] = CustomFieldFile  # pyright: ignore[reportIncompatibleVariableOverride]  # pyrefly: ignore[bad-override-mutable-attribute]  # ty: ignore[incompatible-mutable-override]
+
+    class WithCustomFiles(models.Model):
+        doc = CustomFileField()
+        null_doc = CustomFileField(null=True)
+        pic = CustomImageField()
+        path = CustomPathFileField()
+
+    instance = WithCustomFiles()
+    assert_type(instance.doc, CustomFieldFile)
+    assert_type(instance.null_doc, CustomFieldFile)
+    assert_type(instance.pic, CustomImageFieldFile)
+    assert_type(instance.path, CustomFieldFile)
+
+
 def image_field_accepts_file_field_kwargs() -> None:
     # ImageField forwards `upload_to`/`storage` to FileField at runtime, so both must type-check.
     class WithKwargs(models.Model):
@@ -88,8 +155,8 @@ class WithUploadTo(models.Model):
 
 def file_field_get_type_is_the_stored_name(flag: bool) -> None:
     # `values()` and aggregates return the stored name, only attribute access wraps it in a `FieldFile`.
-    assert_type(models.FileField(), models.FileField[Any, str])
-    assert_type(models.FileField(null=True), models.FileField[Any | None, str | None])
-    assert_type(models.ImageField(null=True), models.ImageField[Any | None, str | None])
+    assert_type(models.FileField(), models.FileField[str | File[bytes] | File[str], str])
+    assert_type(models.FileField(null=True), models.FileField[str | File[bytes] | File[str] | None, str | None])
+    assert_type(models.ImageField(null=True), models.ImageField[str | File[bytes] | File[str] | None, str | None])
     models.FileField(null=flag)  # type: ignore[deprecated]  # pyright: ignore[reportDeprecated]  # pyrefly: ignore[deprecated]  # ty: ignore[deprecated]
     models.ImageField(null=flag)  # type: ignore[deprecated]  # pyright: ignore[reportDeprecated]  # pyrefly: ignore[deprecated]  # ty: ignore[deprecated]
