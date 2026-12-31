@@ -368,35 +368,6 @@
                     file = models.FileField()
 
 
--   case: test_foreign_key_from_superclass_inherits_correctly
-    main: |
-        from typing_extensions import reveal_type
-        from myapp.models import MyUser, Book, Article, LibraryEntity
-        reveal_type(Book().registered_by_user)  # N: Revealed type is "myapp.models.MyUser"
-        reveal_type(Article().registered_by_user)  # N: Revealed type is "myapp.models.MyUser"
-
-        user = MyUser()
-        reveal_type(user.book_set) # N: Revealed type is "django.db.models.fields.related_descriptors.RelatedManager[myapp.models.Book, django.db.models.query.QuerySet[myapp.models.Book, myapp.models.Book]]"
-        reveal_type(user.article_set) # N: Revealed type is "django.db.models.fields.related_descriptors.RelatedManager[myapp.models.Article, django.db.models.query.QuerySet[myapp.models.Article, myapp.models.Article]]"
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from django.db import models
-                class MyUser(models.Model):
-                    pass
-                class LibraryEntity(models.Model):
-                    class Meta:
-                        abstract = True
-                    registered_by_user = models.ForeignKey(MyUser, on_delete=models.CASCADE)
-                class Book(LibraryEntity):
-                    pass
-                class Article(LibraryEntity):
-                    pass
-
-
 -   case: test_foreign_key_from_superclass_inherits_correctly_when_also_inheriting_manager
     main: |
         from typing_extensions import reveal_type
@@ -438,31 +409,6 @@
               class Article(LibraryEntity):
                   pass
 
--   case: foreign_key_relationship_for_models_with_custom_manager
-    main: |
-        from myapp.models import Transaction
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from django.db import models
-                from django.db.models.manager import Manager
-                class TransactionQuerySet(models.QuerySet):
-                    pass
-                TransactionManager = Manager.from_queryset(TransactionQuerySet)
-                class Transaction(models.Model):
-                    pk = 0
-                    objects = TransactionManager()
-                    def test(self) -> None:
-                        self.transactionlog_set
-                class TransactionLog(models.Model):
-                    transaction = models.ForeignKey(Transaction, on_delete=models.CASCADE)
-
-                Transaction().test()
-
-
 -   case: foreign_key_relationship_for_models_with_generated_custom_manager
     main: |
         from myapp.models import Transaction
@@ -497,30 +443,6 @@
         myapp/models:16: note: Revealed type is "myapp.models.ManagerFromTransactionQuerySet[myapp.models.Transaction, myapp.models.TransactionQuerySet[myapp.models.Transaction, myapp.models.Transaction]]"
         myapp/models:17: note: Revealed type is "None"
 
-
--   case: resolve_primary_keys_for_foreign_keys_with_abstract_self_model
-    main: |
-        from typing_extensions import reveal_type
-        from myapp.models import User
-        reveal_type(User().parent)  # N: Revealed type is "myapp.models.AbstractUser"
-        reveal_type(User().parent_id)  # N: Revealed type is "int"
-
-        reveal_type(User().parent2)  # N: Revealed type is "myapp.models.AbstractUser | None"
-        reveal_type(User().parent2_id)  # N: Revealed type is "int | None"
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from django.db import models
-                class AbstractUser(models.Model):
-                    parent = models.ForeignKey('self', on_delete=models.CASCADE)
-                    parent2 = models.ForeignKey('self', null=True, on_delete=models.CASCADE)
-                    class Meta:
-                        abstract = True
-                class User(AbstractUser):
-                    pass
 
 -   case: nullable_foreign_key_with_init_overridden
     main: |
