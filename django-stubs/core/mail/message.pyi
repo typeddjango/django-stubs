@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from email.headerregistry import Address
 from email.message import EmailMessage as _StdlibEmailMessage
 from email.message import Message, MIMEPart
 from email.mime.base import MIMEBase
@@ -45,6 +46,7 @@ class SafeMIMEMultipart(MIMEMixin, MIMEMultipart):  # type: ignore[misc]
         **_params: Any,
     ) -> None: ...
 
+_Address: TypeAlias = str | Address
 _AttachmentContent: TypeAlias = bytes | EmailMessage | Message | SafeMIMEText | str
 _AttachmentTuple: TypeAlias = (
     tuple[str, _AttachmentContent] | tuple[str | None, _AttachmentContent, str] | tuple[str, _AttachmentContent, None]
@@ -76,15 +78,15 @@ class EmailMessage:
         self,
         subject: _StrOrPromise = "",
         body: _StrOrPromise | None = "",
-        from_email: str | None = None,
-        to: Sequence[str] | None = None,
+        from_email: _Address | None = None,
+        to: Sequence[_Address] | None = None,
         *,
-        bcc: Sequence[str] | None = None,
+        bcc: Sequence[_Address] | None = None,
         connection: BaseEmailBackend | None = None,
         attachments: Sequence[MIMEBase | _AttachmentTuple] | None = None,
         headers: dict[str, str] | None = None,
-        cc: Sequence[str] | None = None,
-        reply_to: Sequence[str] | None = None,
+        cc: Sequence[_Address] | None = None,
+        reply_to: Sequence[_Address] | None = None,
     ) -> None: ...
     def message(self, *, policy: Policy | None = ...) -> _StdlibEmailMessage: ...
     def recipients(self) -> list[str]: ...
@@ -109,16 +111,16 @@ class EmailMultiAlternatives(EmailMessage):
         self,
         subject: _StrOrPromise = "",
         body: _StrOrPromise | None = "",
-        from_email: str | None = None,
-        to: Sequence[str] | None = None,
+        from_email: _Address | None = None,
+        to: Sequence[_Address] | None = None,
         *,
-        bcc: Sequence[str] | None = None,
+        bcc: Sequence[_Address] | None = None,
         connection: Any | None = None,
         attachments: Sequence[MIMEBase | _AttachmentTuple] | None = None,
         headers: dict[str, str] | None = None,
         alternatives: list[tuple[_AttachmentContent, str]] | None = None,
-        cc: Sequence[str] | None = None,
-        reply_to: Sequence[str] | None = None,
+        cc: Sequence[_Address] | None = None,
+        reply_to: Sequence[_Address] | None = None,
     ) -> None: ...
     def attach_alternative(self, content: _AttachmentContent, mimetype: str) -> None: ...
     def body_contains(self, text: str) -> bool: ...

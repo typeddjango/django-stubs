@@ -7,7 +7,7 @@ from django.core.files.base import File
 from django.db.models.fields.reverse_related import ManyToManyRel, ManyToOneRel
 from django.forms.models import ModelChoiceIterator
 from django.forms.widgets import ChoiceWidget, Media, _OptAttrs
-from django.utils.choices import _Choices
+from django.utils.choices import _ChoicesInput
 from django.utils.functional import _StrOrPromise
 from typing_extensions import override
 
@@ -19,7 +19,7 @@ class FilteredSelectMultiple(forms.SelectMultiple):
         verbose_name: _StrOrPromise,
         is_stacked: bool,
         attrs: _OptAttrs | None = ...,
-        choices: _Choices = ...,
+        choices: _ChoicesInput = ...,
     ) -> None: ...
 
     class Media:
