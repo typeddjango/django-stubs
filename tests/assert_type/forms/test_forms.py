@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, assert_type
 from django import forms
 from django.contrib.messages.views import SuccessMessageMixin
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.http import HttpResponseBase
 from django.views.generic.edit import FormMixin
 
 if TYPE_CHECKING:
@@ -27,6 +28,15 @@ class FormFirstView(FormMixin[Any], SuccessMessageMixin[Any]):
 
 
 class SuccessMessageFirstView(SuccessMessageMixin[Any], FormMixin[Any]):
+    pass
+
+
+# Also when `form_valid` does not return an `HttpResponse`
+class DownloadFormFirstView(FormMixin[Any, HttpResponseBase], SuccessMessageMixin[Any, HttpResponseBase]):
+    pass
+
+
+class DownloadSuccessMessageFirstView(SuccessMessageMixin[Any, HttpResponseBase], FormMixin[Any, HttpResponseBase]):
     pass
 
 

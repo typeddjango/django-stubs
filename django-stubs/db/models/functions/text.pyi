@@ -3,7 +3,7 @@ from typing import Any, ClassVar
 from django.db import models
 from django.db.backends.base.base import BaseDatabaseWrapper
 from django.db.models import Func, Transform
-from django.db.models.expressions import Combinable, Expression, Value
+from django.db.models.expressions import Combinable
 from django.db.models.sql.compiler import SQLCompiler, _AsSqlType
 from typing_extensions import TypeVar, override
 
@@ -43,7 +43,7 @@ class Left(Func[_SubstrOutputField]):
     def __init__(
         self,
         expression: Combinable | str,
-        length: Expression | int,
+        length: Combinable | int,
         *,
         output_field: _SubstrOutputField | None = None,
         **extra: Any,
@@ -60,7 +60,7 @@ class Lower(Transform): ...
 class LPad(Func):
     output_field: ClassVar[models.CharField]
     def __init__(
-        self, expression: Combinable | str, length: Expression | int | None, fill_text: Expression = ..., **extra: Any
+        self, expression: Combinable | str, length: Combinable | int | None, fill_text: Combinable = ..., **extra: Any
     ) -> None: ...
 
 class LTrim(Transform): ...
@@ -72,11 +72,13 @@ class Ord(Transform):
 
 class Repeat(Func):
     output_field: ClassVar[models.CharField]
-    def __init__(self, expression: Combinable | str, number: Expression | int | None, **extra: Any) -> None: ...
+    def __init__(self, expression: Combinable | str, number: Combinable | int | None, **extra: Any) -> None: ...
     def as_oracle(self, compiler: SQLCompiler, connection: BaseDatabaseWrapper, **extra_context: Any) -> _AsSqlType: ...
 
 class Replace(Func):
-    def __init__(self, expression: Combinable | str, text: Value, replacement: Value = ..., **extra: Any) -> None: ...
+    def __init__(
+        self, expression: Combinable | str, text: Combinable, replacement: Combinable = ..., **extra: Any
+    ) -> None: ...
 
 class Reverse(Transform):
     def as_oracle(self, compiler: SQLCompiler, connection: BaseDatabaseWrapper, **extra_context: Any) -> _AsSqlType: ...
@@ -107,8 +109,8 @@ class Substr(Func[_SubstrOutputField]):
     def __init__(
         self,
         expression: Combinable | str,
-        pos: Expression | int,
-        length: Expression | int | None = None,
+        pos: Combinable | int,
+        length: Combinable | int | None = None,
         *,
         output_field: _SubstrOutputField | None = None,
         **extra: Any,

@@ -41,6 +41,11 @@ class NotAbstract(AbstractBook):
         ordering = ["id"]
 
 
+class OwnMeta(AbstractBook):
+    class Meta:  # pyright: ignore[reportIncompatibleVariableOverride]
+        ordering = ["id"]
+
+
 class StillAbstract(AbstractBook):
     class Meta(AbstractBook.Meta):
         abstract = True
@@ -56,9 +61,10 @@ class AbstractFromOptions(models.Model):
 
 
 def django_resets_abstract_on_an_abstract_model_meta(
-    not_abstract: NotAbstract, still_abstract: StillAbstract, from_options: AbstractFromOptions
+    not_abstract: NotAbstract, own_meta: OwnMeta, still_abstract: StillAbstract, from_options: AbstractFromOptions
 ) -> None:
     assert_type(not_abstract.id, int)  # pyright: ignore[reportAssertTypeFailure, reportAttributeAccessIssue, reportUnknownMemberType]
+    assert_type(own_meta.id, int)  # pyright: ignore[reportAssertTypeFailure, reportAttributeAccessIssue, reportUnknownMemberType]
     still_abstract.id  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]  # ty: ignore[missing-attribute]
     from_options.id  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]  # ty: ignore[missing-attribute]
 

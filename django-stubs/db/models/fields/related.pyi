@@ -83,6 +83,9 @@ class RelatedField(FieldCacheMixin, Field[_ST_contra, _GT_co]):
     @property
     def target_field(self) -> Field: ...
 
+# Keep overload self types consistent when generics contain Any: https://github.com/python/mypy/issues/11347
+_ForeignObjectT = TypeVar("_ForeignObjectT", bound=ForeignObject[Any, Any])
+
 class ForeignObject(RelatedField[_ST_contra, _GT_co]):
     remote_field: ForeignObjectRel
     rel_class: type[ForeignObjectRel]
@@ -113,12 +116,12 @@ class ForeignObject(RelatedField[_ST_contra, _GT_co]):
     @overload
     @type_check_only
     @override
-    def __get__(self, instance: None, owner: Any) -> ForwardManyToOneDescriptor[Self]: ...
+    def __get__(self: _ForeignObjectT, instance: None, owner: Any) -> ForwardManyToOneDescriptor[_ForeignObjectT]: ...
     # Model instance access
     @overload
     @type_check_only
     @override
-    def __get__(self, instance: Model, owner: Any) -> _GT_co: ...
+    def __get__(self: _ForeignObjectT, instance: Model, owner: Any) -> _GT_co: ...
     # non-Model instances
     @overload
     @type_check_only
@@ -304,6 +307,9 @@ class ForeignKey(ForeignObject[_ST_contra, _GT_co]):
     @override
     def get_attname_column(self) -> tuple[str, str]: ...  # type: ignore[override]
 
+# Keep overload self types consistent when generics contain Any: https://github.com/python/mypy/issues/11347
+_OneToOneFieldT = TypeVar("_OneToOneFieldT", bound=OneToOneField[Any, Any])
+
 class OneToOneField(ForeignKey[_ST_contra, _GT_co]):
     remote_field: OneToOneRel
     rel_class: type[OneToOneRel]
@@ -422,12 +428,12 @@ class OneToOneField(ForeignKey[_ST_contra, _GT_co]):
     @overload
     @type_check_only
     @override
-    def __get__(self, instance: None, owner: Any) -> ForwardOneToOneDescriptor[Self]: ...
+    def __get__(self: _OneToOneFieldT, instance: None, owner: Any) -> ForwardOneToOneDescriptor[_OneToOneFieldT]: ...
     # Model instance access
     @overload
     @type_check_only
     @override
-    def __get__(self, instance: Model, owner: Any) -> _GT_co: ...
+    def __get__(self: _OneToOneFieldT, instance: Model, owner: Any) -> _GT_co: ...
     # non-Model instances
     @overload
     @type_check_only
@@ -437,6 +443,8 @@ class OneToOneField(ForeignKey[_ST_contra, _GT_co]):
     related_accessor_class: type[ReverseOneToOneDescriptor[Any, Any]]  # type: ignore[assignment]
 
 _Through = TypeVar("_Through", bound=Model, default=Any)
+# Keep overload self types consistent when generics contain Any: https://github.com/python/mypy/issues/11347
+_M2MFieldT = TypeVar("_M2MFieldT", bound=ManyToManyField[Any, Any])
 
 class ManyToManyField(RelatedField, Generic[_To, _Through]):
     has_null_arg: bool
@@ -488,11 +496,11 @@ class ManyToManyField(RelatedField, Generic[_To, _Through]):
     # class access
     @overload
     @override
-    def __get__(self, instance: None, owner: Any) -> ManyToManyDescriptor[_To, _Through]: ...
+    def __get__(self: _M2MFieldT, instance: None, owner: Any) -> ManyToManyDescriptor[_To, _Through]: ...
     # Model instance access
     @overload
     @override
-    def __get__(self, instance: Model, owner: Any) -> ManyRelatedManager[_To, _Through]: ...
+    def __get__(self: _M2MFieldT, instance: Model, owner: Any) -> ManyRelatedManager[_To, _Through]: ...
     # non-Model instances
     @overload
     @override

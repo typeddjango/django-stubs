@@ -1,6 +1,7 @@
-from typing import IO, Any
+from typing import Any
 
 from django.core.serializers.base import Deserializer as PythonDeserializer
+from django.core.serializers.base import _StreamOrString
 from django.core.serializers.python import Serializer as PythonSerializer
 from django.db.models.fields import Field
 from typing_extensions import override
@@ -21,4 +22,4 @@ class Serializer(PythonSerializer):
     def getvalue(self) -> Any: ...
 
 class Deserializer(PythonDeserializer):
-    def __init__(self, stream_or_string: bytes | str | IO[bytes] | IO[str], **options: Any) -> None: ...
+    def __init__(self, stream_or_string: _StreamOrString, **options: Any) -> None: ...

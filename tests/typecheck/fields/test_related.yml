@@ -1,46 +1,3 @@
--   case: test_foreign_key_field_with_related_name
-    main: |
-        from typing_extensions import reveal_type
-        from myapp.models import Book, Publisher
-        book = Book()
-        reveal_type(book.publisher)  # N: Revealed type is "myapp.models.Publisher"
-        publisher = Publisher()
-        reveal_type(publisher.books)  # N: Revealed type is "django.db.models.fields.related_descriptors.RelatedManager[myapp.models.Book, django.db.models.query.QuerySet[myapp.models.Book, myapp.models.Book]]"
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from django.db import models
-                class Publisher(models.Model):
-                    pass
-                class Book(models.Model):
-                    publisher = models.ForeignKey(to=Publisher, on_delete=models.CASCADE,
-                                                  related_name='books')
-
--   case: foreign_key_field_creates_attribute_with_underscore_id
-    main: |
-        from typing_extensions import reveal_type
-        from myapp.models import Book
-        book = Book()
-        reveal_type(book.publisher_id)  # N: Revealed type is "int"
-        reveal_type(book.owner_id)  # N: Revealed type is "int"
-    installed_apps:
-        - django.contrib.auth
-        - django.contrib.contenttypes
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from django.db import models
-                class Publisher(models.Model):
-                    pass
-                class Book(models.Model):
-                    publisher = models.ForeignKey(to=Publisher, on_delete=models.CASCADE)
-                    owner = models.ForeignKey(db_column='model_id', to='auth.User', on_delete=models.CASCADE)
-
 -   case: foreign_key_field_custom_to_field
     main: |
         from typing_extensions import reveal_type
@@ -66,31 +23,6 @@
                 class Book(models.Model):
                     publisher = models.ForeignKey(to=Publisher, to_field='uuid', on_delete=models.CASCADE)
 
--   case: foreign_key_field_different_order_of_params
-    main: |
-        from typing_extensions import reveal_type
-        from myapp.models import Book, Publisher
-        book = Book()
-        reveal_type(book.publisher)  # N: Revealed type is "myapp.models.Publisher"
-        reveal_type(book.publisher2)  # N: Revealed type is "myapp.models.Publisher"
-
-        publisher = Publisher()
-        reveal_type(publisher.books)  # N: Revealed type is "django.db.models.fields.related_descriptors.RelatedManager[myapp.models.Book, django.db.models.query.QuerySet[myapp.models.Book, myapp.models.Book]]"
-        reveal_type(publisher.books2)  # N: Revealed type is "django.db.models.fields.related_descriptors.RelatedManager[myapp.models.Book, django.db.models.query.QuerySet[myapp.models.Book, myapp.models.Book]]"
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from django.db import models
-                class Publisher(models.Model):
-                    pass
-                class Book(models.Model):
-                    publisher = models.ForeignKey(on_delete=models.CASCADE, to=Publisher,
-                                                  related_name='books')
-                    publisher2 = models.ForeignKey(to=Publisher, related_name='books2', on_delete=models.CASCADE)
-
 -   case: foreign_key_subclass
     main: |
         from typing_extensions import reveal_type
@@ -114,72 +46,6 @@
 
                 class A(models.Model):
                     b = models.ForeignKey(B, on_delete=models.CASCADE)
-
--   case: to_parameter_as_string_with_application_name__model_imported
-    main: |
-        from typing_extensions import reveal_type
-        from myapp2.models import Book
-        book = Book()
-        reveal_type(book.publisher)  # N: Revealed type is "myapp.models.Publisher"
-    installed_apps:
-        - myapp
-        - myapp2
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from django.db import models
-                class Publisher(models.Model):
-                    pass
-        -   path: myapp2/__init__.py
-        -   path: myapp2/models.py
-            content: |
-                from django.db import models
-                class Book(models.Model):
-                    publisher = models.ForeignKey(to='myapp.Publisher', on_delete=models.CASCADE)
-
--   case: one_to_one_field_no_related_name
-    main: |
-        from typing_extensions import reveal_type
-        from myapp.models import User, Profile
-        reveal_type(User().profile)  # N: Revealed type is "myapp.models.Profile"
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from django.db import models
-                class User(models.Model):
-                    pass
-                class Profile(models.Model):
-                    user = models.OneToOneField(to=User, on_delete=models.CASCADE)
-
--   case: test_circular_dependency_in_imports_with_foreign_key
-    main: |
-        from myapp import models
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from typing_extensions import reveal_type
-                from django.db import models
-                class App(models.Model):
-                    def method(self) -> None:
-                        reveal_type(self.views)  # N: Revealed type is "django.db.models.fields.related_descriptors.RelatedManager[myapp.models.View, django.db.models.query.QuerySet[myapp.models.View, myapp.models.View]]"
-                        reveal_type(self.members)  # N: Revealed type is "django.db.models.fields.related_descriptors.RelatedManager[myapp.models.Member, django.db.models.query.QuerySet[myapp.models.Member, myapp.models.Member]]"
-                        reveal_type(self.sheets)  # N: Revealed type is "django.db.models.fields.related_descriptors.RelatedManager[myapp.models.Sheet, django.db.models.query.QuerySet[myapp.models.Sheet, myapp.models.Sheet]]"
-                        reveal_type(self.profile)  # N: Revealed type is "myapp.models.Profile"
-                class View(models.Model):
-                    app = models.ForeignKey(to=App, related_name='views', on_delete=models.CASCADE)
-                class Member(models.Model):
-                    app = models.ForeignKey(related_name='members', on_delete=models.CASCADE, to=App)
-                class Sheet(models.Model):
-                    app = models.ForeignKey(App, related_name='sheets', on_delete=models.CASCADE)
-                class Profile(models.Model):
-                    app = models.OneToOneField(App, related_name='profile', on_delete=models.CASCADE)
 
 -   case: test_circular_dependency_in_imports_with_string_based
     main: |
@@ -206,26 +72,6 @@
                 class App(models.Model):
                     def method(self) -> None:
                         reveal_type(self.views)  # N: Revealed type is "django.db.models.fields.related_descriptors.RelatedManager[myapp.models.View, django.db.models.query.QuerySet[myapp.models.View, myapp.models.View]]"
-
--   case: models_related_managers_work_with_direct_model_inheritance_and_with_inheritance_from_other_model
-    main: |
-        from typing_extensions import reveal_type
-        from myapp.models import App
-        reveal_type(App().views)  # N: Revealed type is "django.db.models.fields.related_descriptors.RelatedManager[myapp.models.View, django.db.models.query.QuerySet[myapp.models.View, myapp.models.View]]"
-        reveal_type(App().views2)  # N: Revealed type is "django.db.models.fields.related_descriptors.RelatedManager[myapp.models.View2, django.db.models.query.QuerySet[myapp.models.View2, myapp.models.View2]]"
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from django.db import models
-                class App(models.Model):
-                    pass
-                class View(models.Model):
-                    app = models.ForeignKey(to=App, on_delete=models.CASCADE, related_name='views')
-                class View2(View):
-                    app2 = models.ForeignKey(to=App, on_delete=models.CASCADE, related_name='views2')
 
 -   case: models_imported_inside_init_file_foreign_key
     main: |
@@ -280,37 +126,6 @@
                 from myapp.models import User
                 class Profile(models.Model):
                     user = models.OneToOneField(to='myapp.User', related_name='profile', on_delete=models.CASCADE)
-
--   case: models_triple_circular_reference
-    main: |
-        from typing_extensions import reveal_type
-        from myapp.models import App
-        reveal_type(App().owner)  # N: Revealed type is "myapp.models.user.User"
-        reveal_type(App().owner.profile)  # N: Revealed type is "myapp.models.profile.Profile"
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models/__init__.py
-            content: |
-                from .user import User as User
-                from .profile import Profile as Profile
-                from .app import App as App
-        -   path: myapp/models/user.py
-            content: |
-                from django.db import models
-                class User(models.Model):
-                    pass
-        -   path: myapp/models/profile.py
-            content: |
-                from django.db import models
-                class Profile(models.Model):
-                    user = models.OneToOneField(to='myapp.User', related_name='profile', on_delete=models.CASCADE)
-        -   path: myapp/models/app.py
-            content: |
-                from django.db import models
-                class App(models.Model):
-                    owner = models.ForeignKey(to='myapp.User', on_delete=models.CASCADE, related_name='apps')
 
 -   case: many_to_many_field_converts_to_queryset_of_model_type
     main: |
@@ -367,21 +182,6 @@
                 from django.db import models
                 class App(models.Model):
                     pass
-
--   case: foreign_key_with_self
-    main: |
-        from typing_extensions import reveal_type
-        from myapp.models import User
-        reveal_type(User().parent)  # N: Revealed type is "myapp.models.User"
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from django.db import models
-                class User(models.Model):
-                    parent = models.ForeignKey('self', on_delete=models.CASCADE)
 
 -   case: many_to_many_with_self
     main: |
@@ -459,40 +259,6 @@
                     author = models.ForeignKey(Author, on_delete=models.CASCADE)
                     objects = models.Manager.from_queryset(AuthorshipQuerySet)()
 
--   case: recursively_checking_for_base_model_in_to_parameter
-    main: |
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from django.db import models
-
-                class BaseModel(models.Model):
-                    pass
-                class ParkingSpot(BaseModel):
-                    pass
-                class Booking(BaseModel):
-                    parking_spot = models.ForeignKey(to=ParkingSpot, null=True, on_delete=models.SET_NULL)
-
--   case: if_no_related_name_is_passed_create_default_related_managers
-    main: |
-        from typing_extensions import reveal_type
-        from myapp.models import Publisher
-        reveal_type(Publisher().book_set)  # N: Revealed type is "django.db.models.fields.related_descriptors.RelatedManager[myapp.models.Book, django.db.models.query.QuerySet[myapp.models.Book, myapp.models.Book]]"
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from django.db import models
-                class Publisher(models.Model):
-                    pass
-                class Book(models.Model):
-                    publisher = models.ForeignKey(to=Publisher, on_delete=models.CASCADE)
-
 -   case: underscore_id_attribute_has_set_type_of_primary_key_if_explicit
     main: |
         import datetime
@@ -529,31 +295,6 @@
                 class Book2(models.Model):
                     publisher = models.ForeignKey(to=Publisher2, on_delete=models.CASCADE)
 
--   case: if_model_is_defined_as_name_of_the_class_look_for_it_in_the_same_app
-    main: |
-        from typing_extensions import reveal_type
-        from myapp.models import Book
-        reveal_type(Book().publisher)  # N: Revealed type is "myapp.models.publisher.Publisher"
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models/__init__.py
-            content: |
-                from .publisher import Publisher as Publisher
-                from .book import Book as Book
-        -   path: myapp/models/publisher.py
-            content: |
-                from django.db import models
-                class Publisher(models.Model):
-                    pass
-        -   path: myapp/models/book.py
-            content: |
-                from django.db import models
-                class Book(models.Model):
-                    publisher = models.ForeignKey(to='Publisher', on_delete=models.CASCADE)
-
-
 -   case: fail_if_no_model_in_the_same_app_models_init_py
     main: |
         from myapp.models import Book
@@ -576,34 +317,6 @@
                     publisher = models.ForeignKey(to='Publisher', on_delete=models.CASCADE)  # E: Cannot find model 'Publisher' referenced in field 'publisher'  [misc]
 
 
--   case: test_foreign_key_field_without_backwards_relation
-    main: |
-        from typing_extensions import reveal_type
-        from myapp.models import Book, Publisher
-        book = Book()
-        reveal_type(book.publisher)  # N: Revealed type is "myapp.models.Publisher"
-
-        publisher = Publisher()
-        reveal_type(publisher.books)
-        reveal_type(publisher.books2)  # N: Revealed type is "django.db.models.fields.related_descriptors.RelatedManager[myapp.models.Book, django.db.models.query.QuerySet[myapp.models.Book, myapp.models.Book]]"
-    out: |
-        main:7: error: "Publisher" has no attribute "books"; maybe "books2"?  [attr-defined]
-        main:7: note: Revealed type is "Any"
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from django.db import models
-                class Publisher(models.Model):
-                    pass
-                class Book(models.Model):
-                    publisher = models.ForeignKey(to=Publisher, on_delete=models.CASCADE,
-                                                  related_name='+')
-                    publisher2 = models.ForeignKey(to=Publisher, on_delete=models.CASCADE,
-                                                   related_name='books2')
-
 -   case: to_parameter_could_be_resolved_if_passed_from_settings
     main: |
         from typing_extensions import reveal_type
@@ -625,80 +338,6 @@
                 class Book(models.Model):
                     publisher = models.ForeignKey(to=settings.BOOK_RELATED_MODEL, on_delete=models.CASCADE,
                                                   related_name='books')
-
--   case: foreign_key_with_custom_app_name
-    main: |
-        from typing_extensions import reveal_type
-        from myapp.models import MyMain
-        reveal_type(MyMain().user)  # N: Revealed type is "myapp2.models.MyUser"
-    installed_apps:
-        - myapp
-        - myapp2.apps.MyApp2Config
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from django.db import models
-                class MyMain(models.Model):
-                    user = models.ForeignKey('myapp2__user.MyUser', on_delete=models.CASCADE)
-        -   path: myapp2/__init__.py
-        -   path: myapp2/models.py
-            content: |
-                from django.db import models
-                class MyUser(models.Model):
-                    pass
-        -   path: myapp2/apps.py
-            content: |
-                from django.apps.config import AppConfig
-                class MyApp2Config(AppConfig):
-                    name = 'myapp2'
-                    label = 'myapp2__user'
-
-
--   case: related_field_to_extracted_from_function
-    main: |
-        from typing_extensions import reveal_type
-        from myapp.models import Profile
-        reveal_type(Profile().user)  # N: Revealed type is "myapp.models.User"
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from django.db import models
-                class User(models.Model):
-                    pass
-                def get_user_model_name() -> str:
-                    return 'myapp.User'
-                class Profile(models.Model):
-                    user = models.ForeignKey(to=get_user_model_name(), on_delete=models.CASCADE)
-
-
--   case: related_manager_name_defined_by_pattern
-    main: |
-        from typing_extensions import reveal_type
-        from myapp.models import Publisher
-        reveal_type(Publisher().books)  # N: Revealed type is "django.db.models.fields.related_descriptors.RelatedManager[myapp.models.Book, django.db.models.query.QuerySet[myapp.models.Book, myapp.models.Book]]"
-        reveal_type(Publisher().articles)  # N: Revealed type is "django.db.models.fields.related_descriptors.RelatedManager[myapp.models.Article, django.db.models.query.QuerySet[myapp.models.Article, myapp.models.Article]]"
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from django.db import models
-                class Publisher(models.Model):
-                    pass
-                class Entry(models.Model):
-                    class Meta:
-                        abstract = True
-                    publisher = models.ForeignKey(to=Publisher, related_name='%(class)ss', on_delete=models.CASCADE)
-                class Book(Entry):
-                    pass
-                class Article(Entry):
-                    pass
-
 
 -   case: test_related_fields_returned_as_descriptors_from_model_class
     main: |

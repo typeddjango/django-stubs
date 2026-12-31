@@ -51,6 +51,8 @@ _ErrorMessagesDict: TypeAlias = dict[str, _StrOrPromise]
 
 _ST_contra = TypeVar("_ST_contra", contravariant=True, default=Any)
 _GT_co = TypeVar("_GT_co", covariant=True, default=Any)
+# Keep overload self types consistent when generics contain Any: https://github.com/python/mypy/issues/11347
+_FieldT = TypeVar("_FieldT", bound=Field[Any, Any])
 
 # Keyword arguments shared by every Field constructor, factored out so subclass constructors stay short.
 # `primary_key`, `max_length` and `db_default` vary per field, so each constructor spells them out.
@@ -185,16 +187,17 @@ class Field(RegisterLookupMixin, Generic[_ST_contra, _GT_co]):
         db_default: type[NOT_PROVIDED] | Expression | Any = ...,
         **kwargs: Unpack[FieldInitKwargs],
     ) -> None: ...
-    @type_check_only
+    # No `@type_check_only`: mypy rejects a decorated `__set__` in `dataclass_transform` classes.
+    # https://github.com/python/mypy/pull/15006
     def __set__(self, instance: object, value: _ST_contra | Combinable) -> None: ...
     # class access
     @overload
     @type_check_only
-    def __get__(self, instance: None, owner: object) -> _FieldDescriptor[Self]: ...
+    def __get__(self: _FieldT, instance: None, owner: object) -> _FieldDescriptor[_FieldT]: ...
     # Model instance access
     @overload
     @type_check_only
-    def __get__(self, instance: Model, owner: object) -> _GT_co: ...
+    def __get__(self: _FieldT, instance: Model, owner: object) -> _GT_co: ...
     # non-Model instances
     @overload
     @type_check_only

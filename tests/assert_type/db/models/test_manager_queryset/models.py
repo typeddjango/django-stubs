@@ -94,6 +94,34 @@ def custom_queryset_methods_return_self(qs: BlogQuerySet) -> None:
 
 
 # ---------------------------------------------------------------------------
+# A `from_queryset` manager of a `QuerySet["Model"]` can be subclassed
+# Regression test for https://github.com/typeddjango/django-stubs/issues/3951
+# ---------------------------------------------------------------------------
+
+
+class ArticleQuerySet(models.QuerySet["Article"]): ...
+
+
+# `from_queryset` managers are plugin-only
+_BaseArticleManager = models.Manager.from_queryset(ArticleQuerySet)  # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+
+
+class ArticleManager(_BaseArticleManager): ...  # pyright: ignore[reportMissingTypeArgument]  # ty: ignore[unsupported-base]
+
+
+class Article(models.Model):
+    objects = ArticleManager()
+
+
+class FeaturedArticle(Article): ...
+
+
+def from_queryset_manager_subclass_keeps_the_queryset_type() -> None:
+    assert_type(Article.objects.get_queryset(), ArticleQuerySet)  # pyright: ignore[reportAssertTypeFailure]  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
+    assert_type(FeaturedArticle.objects.get_queryset().get(), FeaturedArticle)  # pyright: ignore[reportAssertTypeFailure]  # pyrefly: ignore[assert-type]  # ty: ignore[type-assertion-failure]
+
+
+# ---------------------------------------------------------------------------
 # The default `objects` manager is inherited with the subclass as model
 # Regression test for https://github.com/typeddjango/django-stubs/issues/1023
 # ---------------------------------------------------------------------------

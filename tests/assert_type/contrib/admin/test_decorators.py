@@ -152,8 +152,8 @@ class WrongModelAdmin(admin.ModelAdmin[DisplayModel]):
     pass
 
 
-@admin.register(ActionModel)  # ty: ignore[invalid-argument-type]  # pyright: ignore[reportArgumentType, reportUntypedClassDecorator]
-class UnrelatedClass:  # type: ignore[type-var]
+@admin.register(ActionModel)  # type: ignore[type-var]  # ty: ignore[invalid-argument-type]  # pyright: ignore[reportArgumentType, reportUntypedClassDecorator]
+class UnrelatedClass:
     pass
 
 

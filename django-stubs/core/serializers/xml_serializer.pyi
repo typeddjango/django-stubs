@@ -1,4 +1,4 @@
-from typing import IO, Any
+from typing import Any
 from xml.sax.expatreader import ExpatParser
 
 from django.core.serializers import base
@@ -29,7 +29,7 @@ class Deserializer(base.Deserializer):
     ignore: bool
     def __init__(
         self,
-        stream_or_string: bytes | str | IO[bytes] | IO[str],
+        stream_or_string: base._StreamOrString,
         *,
         using: str = ...,
         ignorenonexistent: bool = ...,

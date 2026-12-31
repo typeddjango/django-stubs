@@ -29,21 +29,8 @@ def clearing_an_auto_field_primary_key_is_allowed() -> None:
     Booking().id = None
 
 
-class NoPrimaryKey(models.Model):
-    pass
-
-
-def test_add_id_field_if_no_primary_key_defined() -> None:
-    assert_type(NoPrimaryKey().id, int)  # pyright: ignore[reportAssertTypeFailure, reportAttributeAccessIssue, reportUnknownMemberType]
-
-
 class CustomPrimaryKey(models.Model):
     my_pk = models.IntegerField(primary_key=True)
-
-
-def test_do_not_add_id_if_field_with_primary_key_True_defined() -> None:
-    assert_type(CustomPrimaryKey().my_pk, int)
-    CustomPrimaryKey().id  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]  # pyrefly: ignore[missing-attribute]  # ty: ignore[missing-attribute]
 
 
 def clearing_a_custom_primary_key_is_an_error() -> None:
@@ -312,3 +299,25 @@ def binary_and_duration_fields_restrict_their_set_type() -> None:
 
 def if_field_called_on_class_keeps_null_in_its_type() -> None:
     assert_type(AllFields.null_name.field, CharField[str | int | None, str | None])
+
+
+class Novel(models.Model):
+    published = models.DateField()
+
+
+def a_date_field_accepts_an_iso_date_string(novel: Novel) -> None:
+    novel.published = "1980-10-12"
+
+
+def an_implicit_pk_is_checked_against_the_primary_key_set_type(novel: Novel) -> None:
+    novel.pk = b"invalid"  # type: ignore[assignment]  # ty: ignore[invalid-assignment]  # pyrefly: ignore[bad-assignment]
+
+
+# pyright has no Django support: https://github.com/typeddjango/django-stubs/issues/579.
+# pyrefly leaves `None` out of the primary key type: https://github.com/pyrefly-org/pyrefly/issues/5153
+def copy_a_model_instance(novel: Novel, key: int | None) -> None:
+    novel.pk = None  # pyrefly: ignore[bad-assignment]
+    novel._state.adding = True
+    novel.save()
+    novel.id = None  # pyright: ignore[reportAttributeAccessIssue]  # pyrefly: ignore[bad-assignment]
+    novel.pk = key  # pyrefly: ignore[bad-assignment]

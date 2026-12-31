@@ -57,7 +57,7 @@ def test_generic_classes_are_subscriptable_at_runtime() -> None:
     visitor = GenericInheritanceVisitor()
     for file_path in glob.glob("**/*.pyi", root_dir=STUBS_ROOT, recursive=True):
         visitor.module = "django." + file_path.replace(".pyi", "").replace("/", ".").removesuffix(".__init__")
-        visitor.visit(ast.parse(Path(STUBS_ROOT, file_path).read_text()))
+        visitor.visit(ast.parse(Path(STUBS_ROOT, file_path).read_text(encoding="utf8")))
 
     errors = []
     for (module_name, cls_name), base_args in visitor.candidate_classes.items():

@@ -39,7 +39,7 @@ strict_model_abstract_attrs = bool (default: true)
 
 @contextmanager
 def write_to_file(file_contents: str, suffix: str | None = None) -> Generator[str, None, None]:
-    with tempfile.NamedTemporaryFile(mode="w+", suffix=suffix) as config_file:
+    with tempfile.NamedTemporaryFile(encoding="utf8", mode="w+", suffix=suffix) as config_file:
         config_file.write(file_contents)
         config_file.seek(0)
         yield config_file.name

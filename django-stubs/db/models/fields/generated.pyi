@@ -4,8 +4,9 @@ from typing import Any, ClassVar, Literal
 from django.core.validators import _ValidatorCallable
 from django.db import models
 from django.db.backends.base.base import BaseDatabaseWrapper
-from django.db.models.expressions import Expression
+from django.db.models.expressions import Expression, F
 from django.db.models.fields import _ErrorMessagesMapping
+from django.db.models.query_utils import Q
 from django.db.models.sql import Query
 from django.utils.choices import _ChoicesInput
 from django.utils.datastructures import DictWrapper
@@ -16,14 +17,14 @@ class GeneratedField(models.Field[Any, Any]):
     generated: ClassVar[Literal[True]]
     db_returning: Literal[True]
     _query: Query | None
-    expression: Expression
+    expression: Q | F | Expression
     output_field: models.Field | None
     db_persist: bool
 
     def __init__(
         self,
         *,
-        expression: Expression,
+        expression: Q | F | Expression,
         output_field: models.Field,
         db_persist: bool,
         verbose_name: _StrOrPromise | None = ...,

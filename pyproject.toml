@@ -1,6 +1,6 @@
 [project]
 name = "django-stubs"
-version = "6.1.3"
+version = "6.1.4"
 description = "Mypy stubs for Django"
 readme = "README.md"
 license = "MIT"
@@ -37,7 +37,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-compatible-mypy = ["mypy>=1.16,<2.5"]
+compatible-mypy = ["mypy>=1.16,<2.6"]
 oracle = ["oracledb"]
 redis = ["redis", "types-redis"]
 
@@ -52,13 +52,13 @@ tests = [
   "django==5.2.20; python_version < '3.12'",
   "django==6.1.4; python_version >= '3.12'",
   "mysqlclient==2.3.2",
-  "psycopg[binary]==3.3.10",
+  "psycopg[binary]==3.3.11",
   "psycopg2-binary==2.9.13",
   "jinja2==3.1.6",
   "pyyaml==6.0.5",
   # typing:
   "django-stubs[compatible-mypy,oracle,redis]",
-  "types-psycopg2==2.9.21.20261206",
+  "types-psycopg2==2.9.21.20261226",
 ]
 pyright = [
   "pyright==1.1.414",
@@ -69,7 +69,7 @@ pyrefly = [
   "types-psycopg2",
 ]
 ty = [
-  "ty==1.4.0",
+  "ty==1.5.0",
   "psycopg2-binary",
   "types-psycopg2",
 ]
@@ -94,7 +94,7 @@ django-stubs-ext = { workspace = true }
 members = ["ext"]
 
 [build-system]
-requires = ["uv_build>=0.13.0,<0.14.0"]
+requires = ["uv_build>=0.14.0,<0.15.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
@@ -119,6 +119,8 @@ reportMissingSuperCall = "none"
 reportPrivateUsage = "none"
 # Stubs don't need the actual modules to be installed
 reportMissingModuleSource = "none"
+# Declaring a class is often the whole test case
+reportUnusedClass = "none"
 
 [tool.pyrefly]
 # Respect only `# pyrefly: ignore` (ignore `# type: ignore`)

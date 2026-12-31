@@ -1,21 +1,3 @@
--   case: arguments_to_init_unexpected_attributes
-    main: |
-        from myapp.models import MyUser
-        user = MyUser(name=1, age=12)
-    out: |
-        main:2: error: Unexpected attribute "name" for model "MyUser"  [misc]
-        main:2: error: Unexpected attribute "age" for model "MyUser"  [misc]
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from django.db import models
-
-                class MyUser(models.Model):
-                    pass
-
 -   case: plain_function_which_returns_model
     main: |
         from myapp.models import MyUser
@@ -31,24 +13,6 @@
                 from django.db import models
                 class MyUser(models.Model):
                     pass
-
--   case: arguments_to_init_from_class_incompatible_type
-    main: |
-        from myapp.models import MyUser
-        user = MyUser(name='hello', age=[])
-    out: |
-        main:2: error: Incompatible type for "age" of "MyUser" (got "list[Never]", expected "float | int | str | Combinable")  [misc]
-    installed_apps:
-        - myapp
-    files:
-        -   path: myapp/__init__.py
-        -   path: myapp/models.py
-            content: |
-                from django.db import models
-
-                class MyUser(models.Model):
-                    name = models.CharField(max_length=100)
-                    age = models.IntegerField()
 
 -   case: arguments_to_init_combined_from_base_classes
     main: |

@@ -122,15 +122,14 @@ class ModelClassInitializer:
             return
         self.run_with_model_cls(model_cls)
 
-    def get_generated_manager_mappings(self, base_manager_fullname: str) -> dict[str, str]:
-        base_manager_info = self.lookup_typeinfo(base_manager_fullname)
-        if base_manager_info is None or "from_queryset_managers" not in base_manager_info.metadata:
-            return {}
-        return base_manager_info.metadata["from_queryset_managers"]
-
-    def get_generated_manager_info(self, manager_fullname: str, base_manager_fullname: str) -> TypeInfo | None:
-        generated_managers = self.get_generated_manager_mappings(base_manager_fullname)
-        real_manager_fullname = generated_managers.get(manager_fullname)
+    def get_generated_manager_info(self, manager_cls: type) -> TypeInfo | None:
+        queryset_cls = getattr(manager_cls, "_queryset_class", None)
+        queryset_info = self.lookup_typeinfo(helpers.get_class_fullname(queryset_cls)) if queryset_cls else None
+        if queryset_info is None:
+            return None
+        generated_managers = queryset_info.metadata.get("from_queryset_managers", {})
+        base_manager_fullname = helpers.get_class_fullname(manager_cls.__bases__[0])
+        real_manager_fullname = generated_managers.get(base_manager_fullname, {}).get(manager_cls.__name__)
         if real_manager_fullname:
             return self.lookup_typeinfo(real_manager_fullname)
         # Not a generated manager
@@ -321,11 +320,20 @@ class AddPrimaryKeyAlias(AddDefaultPrimaryKey):
         # We also need to override existing `pk` definition from `stubs`:
         auto_field = model_cls._meta.pk
         if auto_field is not None:  # type: ignore[comparison-overlap]
-            self.create_autofield(
-                auto_field=auto_field,
-                dest_name="pk",
-                existing_field=self.model_classdef.info.has_readable_member(auto_field.name),
-            )
+            existing_field = self.model_classdef.info.has_readable_member(auto_field.name)
+            if isinstance(auto_field, ForeignKey):
+                # A relation primary key holds the value of its target field, like its `<fk>_id`
+                try:
+                    related_model_cls = self.django_context.get_field_related_model_cls(auto_field)
+                except UnregisteredModelError:
+                    return  # `AddRelatedModelsId` reports it
+                if related_model_cls._meta.abstract:
+                    return
+                target_field = self.django_context.get_related_target_field(related_model_cls, auto_field)
+                if target_field is None:
+                    return
+                auto_field = target_field
+            self.create_autofield(auto_field=auto_field, dest_name="pk", existing_field=existing_field)
 
 
 class AddRelatedModelsId(ModelClassInitializer):
@@ -388,7 +396,7 @@ class AddManagers(ModelClassInitializer):
     def lookup_manager(self, fullname: str, manager: Manager[Any]) -> TypeInfo | None:
         manager_info = self.lookup_typeinfo(fullname)
         if manager_info is None:
-            manager_info = self.get_dynamic_manager(fullname, manager)
+            manager_info = self.get_generated_manager_info(manager.__class__)
         return manager_info
 
     def is_manager_dynamically_generated(self, manager_info: TypeInfo | None) -> bool:
@@ -484,21 +492,6 @@ class AddManagers(ModelClassInitializer):
 
         return None
 
-    def get_dynamic_manager(self, fullname: str, manager: Manager[Any]) -> TypeInfo | None:
-        """
-        Try to get a dynamically defined manager
-        """
-
-        # Check if manager is a generated (dynamic class) manager
-        base_manager_fullname = helpers.get_class_fullname(manager.__class__.__bases__[0])
-        generated_managers = self.get_generated_manager_mappings(base_manager_fullname)
-
-        generated_manager_name: str | None = generated_managers.get(fullname, None)
-        if generated_manager_name is None:
-            return None
-
-        return self.lookup_typeinfo(generated_manager_name)
-
     def try_create_manager_from_from_queryset(self, name: str) -> TypeInfo | None:
         """
         Try to create a manager from a .from_queryset call:
@@ -533,8 +526,7 @@ class AddDefaultManagerAttribute(ModelClassInitializer):
             default_manager_info = self.lookup_typeinfo_or_incomplete_defn_error(default_manager_fullname)
         except helpers.IncompleteDefnException:
             # Check if default manager could be a generated manager
-            base_manager_fullname = helpers.get_class_fullname(default_manager_cls.__bases__[0])
-            generated_manager_info = self.get_generated_manager_info(default_manager_fullname, base_manager_fullname)
+            generated_manager_info = self.get_generated_manager_info(default_manager_cls)
             if generated_manager_info is None:
                 # Manager doesn't appear to be generated. Unless we're on the final round,
                 # see if another round could help figuring out the default manager type

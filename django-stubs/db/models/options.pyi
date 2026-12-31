@@ -76,7 +76,7 @@ class Options(Generic[_M]):
     concrete_model: type[Model] | None
     swappable: str | None
     parents: dict[type[Model], Field | None]
-    auto_created: bool
+    auto_created: bool | type[Model]
     related_fkey_lookups: list[Any]
     apps: Apps
     default_related_name: str | None
@@ -129,7 +129,7 @@ class Options(Generic[_M]):
     def get_ancestor_link(self, ancestor: type[Model]) -> OneToOneField | None: ...
     def get_path_to_parent(self, parent: type[Model]) -> list[PathInfo]: ...
     def get_path_from_parent(self, parent: type[Model]) -> list[PathInfo]: ...
-    def get_fields(self, include_parents: bool = True, include_hidden: bool = False) -> list[_AnyField]: ...
+    def get_fields(self, include_parents: bool = True, include_hidden: bool = False) -> ImmutableList[_AnyField]: ...
     def _get_fields(
         self,
         forward: bool = True,
@@ -137,7 +137,7 @@ class Options(Generic[_M]):
         include_parents: bool | object = True,
         include_hidden: bool = False,
         topmost_call: bool = True,
-    ) -> list[_AnyField]: ...
+    ) -> ImmutableList[_AnyField]: ...
     @cached_property
     def total_unique_constraints(self) -> list[UniqueConstraint]: ...
     @cached_property
