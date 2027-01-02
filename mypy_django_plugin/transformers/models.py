@@ -1008,7 +1008,7 @@ class ProcessManyToManyFields(ModelClassInitializer):
         default manager of the given model. These are normally used on both models
         involved in a ManyToManyField.
 
-        The manager classes are generic over a '_Through' model, meaning that they can
+        The manager classes are generic over a '_Through_co' model, meaning that they can
         be reused for multiple many to many relations.
         """
         if helpers.get_many_to_many_manager_info(self.api, to=model.type, derived_from="_default_manager") is not None:
@@ -1025,12 +1025,14 @@ class ProcessManyToManyFields(ModelClassInitializer):
         # explicitly declared it'd could have looked something like below
         #
         # class X(models.Model): ...
-        # _Through = TypeVar("_Through", bound=models.Model)
-        # class X_ManyRelatedManager(ManyRelatedManager[X, _Through], type(X._default_manager), Generic[_Through]): ...
+        # _Through_co = TypeVar("_Through_co", bound=models.Model, covariant=True)
+        # class X_ManyRelatedManager(
+        #     ManyRelatedManager[X, _Through_co], type(X._default_manager), Generic[_Through_co]
+        # ): ...
         through_type_var = self.many_related_manager.defn.type_vars[1]
         assert isinstance(through_type_var, TypeVarType)
         if has_placeholder(through_type_var):
-            # 'ManyRelatedManager' hasn't been fully analysed yet, so '_Through' still
+            # 'ManyRelatedManager' hasn't been fully analysed yet, so '_Through_co' still
             # carries a 'PlaceholderType' bound. Copying it into the class we're about to
             # create would store an unserializable type on a synthetic class that is never
             # re-analysed, so defer instead and pick it up on a later iteration.
@@ -1041,7 +1043,7 @@ class ProcessManyToManyFields(ModelClassInitializer):
             name=f"{model.type.name}_ManyRelatedManager",
             bases=[generic_to_many_related_manager, default_manager_type],
         )
-        # Reuse the '_Through' `TypeVar` from `ManyRelatedManager` in our subclass
+        # Reuse the '_Through_co' `TypeVar` from `ManyRelatedManager` in our subclass
         related_manager_info.defn.type_vars = [through_type_var.copy_modified()]
         related_manager_info.add_type_vars()
         # Track the existence of our manager subclass, by tying it to the model it

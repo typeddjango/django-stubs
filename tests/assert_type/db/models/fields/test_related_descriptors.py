@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import ClassVar, assert_type
 
 from django.db import models
-from django.db.models.fields.related_descriptors import RelatedManager, ReverseManyToOneDescriptor
+from django.db.models.fields.related_descriptors import ManyRelatedManager, RelatedManager, ReverseManyToOneDescriptor
 from typing_extensions import TypeVar
 
 _To = TypeVar("_To", bound=models.Model)
@@ -45,3 +45,25 @@ class WithPassThroughDescriptor(models.Model):
 assert_type(WithPassThroughDescriptor.passthrough_descriptor, PassThroughDescriptor[MyModel])
 
 assert_type(MyModel._default_manager.__class__, type[models.Manager[MyModel]])
+
+
+class Membership(models.Model):
+    person = models.ForeignKey("Person", on_delete=models.CASCADE)
+    team = models.ForeignKey("Team", on_delete=models.CASCADE)
+
+
+class Person(models.Model): ...
+
+
+class Team(models.Model):
+    members = models.ManyToManyField(Person, through=Membership)
+    fans = models.ManyToManyField(Person, related_name="+")
+
+
+# A manager annotated without a through model accepts any through model
+def accepts_any_through_model(manager: ManyRelatedManager[Person]) -> None:
+    assert_type(manager.through, type[models.Model])
+
+
+accepts_any_through_model(Team().members)
+accepts_any_through_model(Team().fans)

@@ -16,7 +16,7 @@ _M = TypeVar("_M", bound=Model)
 _M_QS_co = TypeVar("_M_QS_co", bound=QuerySet[Any], covariant=True, default=QuerySet[_M])
 _F = TypeVar("_F", bound=Field)
 _From = TypeVar("_From", bound=Model)
-_Through = TypeVar("_Through", bound=Model, default=Model)
+_Through_co = TypeVar("_Through_co", bound=Model, covariant=True, default=Model)
 _To = TypeVar("_To", bound=Model)
 _To_QS_co = TypeVar("_To_QS_co", bound=QuerySet[Any], covariant=True, default=QuerySet[_To])
 
@@ -136,7 +136,7 @@ def create_reverse_many_to_one_manager(
     superclass: type[BaseManager[_M, _M_QS_co]], rel: ManyToOneRel
 ) -> type[RelatedManager[_M, _M_QS_co]]: ...
 
-class ManyToManyDescriptor(ReverseManyToOneDescriptor[Any], Generic[_To, _Through]):
+class ManyToManyDescriptor(ReverseManyToOneDescriptor[Any], Generic[_To, _Through_co]):
     """
     In the example::
 
@@ -149,29 +149,29 @@ class ManyToManyDescriptor(ReverseManyToOneDescriptor[Any], Generic[_To, _Throug
 
     # 'field' here is 'rel.field'
     rel: ManyToManyRel  # type: ignore[assignment]
-    field: ManyToManyField[_To, _Through]
+    field: ManyToManyField[_To, _Through_co]
     reverse: bool
     def __init__(self, rel: ManyToManyRel, reverse: bool = False) -> None: ...
     @property
-    def through(self) -> type[_Through]: ...
+    def through(self) -> type[_Through_co]: ...
     @cached_property
     @override
-    def related_manager_cls(self) -> type[ManyRelatedManager[_To, _Through]]: ...  # type: ignore[override]
+    def related_manager_cls(self) -> type[ManyRelatedManager[_To, _Through_co]]: ...  # type: ignore[override]
     @overload  # type: ignore[override]
     def __get__(self, instance: None, cls: Any | None = None) -> Self: ...
     @overload
     @override
-    def __get__(self, instance: Model, cls: Any | None = None) -> ManyRelatedManager[_To, _Through]: ...
+    def __get__(self, instance: Model, cls: Any | None = None) -> ManyRelatedManager[_To, _Through_co]: ...
 
 # Fake class, Django defines 'ManyRelatedManager' inside a function body
 @type_check_only
-class ManyRelatedManager(Manager[_To], Generic[_To, _Through]):
+class ManyRelatedManager(Manager[_To], Generic[_To, _Through_co]):
     related_val: tuple[int, ...]
     # See `RelatedManager.__get__`
     @override
     def __get__(self, instance: object, cls: type[Any] | None = None) -> Self: ...  # type: ignore[override]
-    through: type[_Through]
-    def __call__(self, *, manager: str) -> ManyRelatedManager[_To, _Through]: ...
+    through: type[_Through_co]
+    def __call__(self, *, manager: str) -> ManyRelatedManager[_To, _Through_co]: ...
     def add(
         self,
         *objs: _To | int,
@@ -247,4 +247,4 @@ class ManyRelatedManager(Manager[_To], Generic[_To, _Through]):
 
 def create_forward_many_to_many_manager(
     superclass: type[BaseManager[_To]], rel: ManyToManyRel, reverse: bool
-) -> type[ManyRelatedManager[_To, _Through]]: ...
+) -> type[ManyRelatedManager[_To, _Through_co]]: ...
