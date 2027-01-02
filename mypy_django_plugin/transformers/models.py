@@ -1276,9 +1276,11 @@ def get_annotated_type(
         fields_dict = fields_dict.copy_modified(is_closed=False)
     extra_attrs = helpers.merge_extra_attrs(model_type.extra_attrs, new_attrs=fields_dict.items)
 
+    model_args = model_type.args
     annotated_model: TypeInfo | None
     if helpers.is_annotated_model(model_type.type):
         annotated_model = model_type.type
+        model_args = model_type.args[1:]
         if model_type.args:
             annotations = get_proper_type(model_type.args[0])
             if isinstance(annotations, TypedDictType):
@@ -1295,4 +1297,4 @@ def get_annotated_type(
 
     if annotated_model is None:
         return model_type
-    return Instance(annotated_model, [fields_dict], extra_attrs=extra_attrs)
+    return Instance(annotated_model, [fields_dict, *model_args], extra_attrs=extra_attrs)
